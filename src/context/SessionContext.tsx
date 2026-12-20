@@ -11,6 +11,15 @@ import {
   type Session,
 } from '@/services/plexAuth'
 import { createPlexSource } from '@/services/plexSource'
+import {
+  DEFAULT_PROFILES,
+  createProfile,
+  loadActiveProfileId,
+  loadProfiles,
+  saveActiveProfileId,
+  saveProfiles,
+  type HouseholdProfile,
+} from '@/services/profiles'
 
 export type SessionStatus = 'loading' | 'signedOut' | 'selectingServer' | 'ready'
 
@@ -21,11 +30,15 @@ interface SessionValue {
   /** Plex account token while signed in with Plex, used for server discovery. */
   userToken: string | null
   server: SavedServer | null
+  profiles: HouseholdProfile[]
+  activeProfile: HouseholdProfile
   startDemo: () => Promise<void>
   completeSignIn: (userToken: string) => Promise<void>
   selectServer: (server: SavedServer) => Promise<void>
   switchServer: () => Promise<void>
   signOut: () => Promise<void>
+  setActiveProfile: (id: string) => Promise<void>
+  addProfile: (name: string, color: string) => Promise<HouseholdProfile>
 }
 
 const SessionContext = createContext<SessionValue | null>(null)
@@ -40,13 +53,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false)
   const [session, setSession] = useState<Session | null>(null)
   const [clientId, setClientId] = useState<string | null>(null)
+  const [profiles, setProfiles] = useState<HouseholdProfile[]>(DEFAULT_PROFILES)
+  const [activeProfileId, setActiveProfileId] = useState(DEFAULT_PROFILES[0].id)
   // Mirrors `session` so the action callbacks below can stay referentially stable.
   const sessionRef = useRef<Session | null>(null)
+  const profilesRef = useRef<HouseholdProfile[]>(DEFAULT_PROFILES)
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const [id, saved] = await Promise.all([getClientIdentifier(), loadSession()])
+      const [id, saved, storedProfiles, storedActive] = await Promise.all([
+        getClientIdentifier(),
+        loadSession(),
+        loadProfiles(),
+        loadActiveProfileId(),
+      ])
       let restored = saved
       if (saved?.mode === 'plex' && saved.server) {
         try {
@@ -57,10 +78,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // plex.tv unreachable: keep the saved server and let library requests report the error.
         }
       }
+      const nextProfiles = storedProfiles.length ? storedProfiles : DEFAULT_PROFILES
+      if (!storedProfiles.length) await saveProfiles(nextProfiles)
+      const nextActive = nextProfiles.some((p) => p.id === storedActive) ? storedActive! : nextProfiles[0].id
+      if (storedActive !== nextActive) await saveActiveProfileId(nextActive)
       if (cancelled) return
       sessionRef.current = restored
+      profilesRef.current = nextProfiles
       setClientId(id)
       setSession(restored)
+      setProfiles(nextProfiles)
+      setActiveProfileId(nextActive)
       setLoaded(true)
     })()
     return () => {
@@ -93,13 +121,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => update(null), [update])
 
+  const setActiveProfile = useCallback(async (id: string) => {
+    if (!profilesRef.current.some((profile) => profile.id === id)) return
+    setActiveProfileId(id)
+    await saveActiveProfileId(id)
+  }, [])
+
+  const addProfile = useCallback(async (name: string, color: string) => {
+    const profile = createProfile(name, color, profilesRef.current.length)
+    const next = [...profilesRef.current, profile]
+    profilesRef.current = next
+    setProfiles(next)
+    await saveProfiles(next)
+    setActiveProfileId(profile.id)
+    await saveActiveProfileId(profile.id)
+    return profile
+  }, [])
+
   const server = session?.mode === 'plex' ? session.server : null
+  const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? profiles[0] ?? DEFAULT_PROFILES[0]
 
   const source = useMemo<MediaSource | null>(() => {
-    if (session?.mode === 'demo') return createDemoSource()
+    if (session?.mode === 'demo') return createDemoSource(activeProfile.id)
     if (server && clientId) return createPlexSource(server, clientId)
     return null
-  }, [session?.mode, server, clientId])
+  }, [session?.mode, server, clientId, activeProfile.id])
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -108,13 +154,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       source,
       userToken: session?.mode === 'plex' ? session.userToken : null,
       server,
+      profiles,
+      activeProfile,
       startDemo,
       completeSignIn,
       selectServer,
       switchServer,
       signOut,
+      setActiveProfile,
+      addProfile,
     }),
-    [loaded, session, source, server, startDemo, completeSignIn, selectServer, switchServer, signOut],
+    [
+      loaded,
+      session,
+      source,
+      server,
+      profiles,
+      activeProfile,
+      startDemo,
+      completeSignIn,
+      selectServer,
+      switchServer,
+      signOut,
+      setActiveProfile,
+      addProfile,
+    ],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

@@ -108,6 +108,16 @@ export function formatDuration(ms: number | undefined): string | null {
   return h ? `${h}h ${m}m` : `${m}m`
 }
 
+/** Clock display for the player OSD, e.g. 1:02:03 or 4:05. */
+export function formatClock(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  const mm = String(m).padStart(h ? 2 : 1, '0')
+  return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`
+}
+
 /** Card subtitle: year for movies, "S1 · E3" for episodes, season count for shows. */
 export function subtitleOf(m: Metadatum): string | undefined {
   if (m.type === 'episode') return `S${m.parentIndex ?? '?'} · E${m.index ?? '?'}`

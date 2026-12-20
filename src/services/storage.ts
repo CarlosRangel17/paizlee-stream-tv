@@ -4,7 +4,11 @@ export const STORAGE_KEYS = {
   clientId: 'paizlee.clientId.v1',
   session: 'paizlee.session.v1',
   recentSearches: 'paizlee.recentSearches.v1',
+  profiles: 'paizlee.profiles.v1',
+  activeProfile: 'paizlee.activeProfile.v1',
 } as const
+
+export const demoProgressKey = (profileId: string) => `paizlee.demoProgress.v1.${profileId}`
 
 export async function readJson<T>(key: string, guard: (v: unknown) => v is T): Promise<T | null> {
   try {

@@ -32,6 +32,7 @@
     "react-native": "npm:react-native-tvos@0.86-stable",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-video": "^6.20.0",
     "react-native-web": "~0.21.0"
   },
   "devDependencies": {

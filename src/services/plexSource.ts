@@ -1,12 +1,40 @@
 import { PlexRequestError, fetchWithTimeout, isAbortError, plexHeaders } from '@/config/plex'
 import { filterCatalog } from '@/config/curated'
-import { ROW_LIMIT, byAddedAt, genresByCount, matchesSearch, normalizeForSearch, uniqueByRatingKey } from '@/lib/library'
-import type { MediaSource } from '@/services/mediaSource'
+import {
+  ROW_LIMIT,
+  byAddedAt,
+  displayTitleOf,
+  genresByCount,
+  matchesSearch,
+  normalizeForSearch,
+  uniqueByRatingKey,
+} from '@/lib/library'
+import type { MediaSource, PlaybackState, PlaybackStream } from '@/services/mediaSource'
 import type { SavedServer } from '@/services/plexAuth'
 import type { LibraryKind } from '@/types/app'
-import type { LibraryResponse, LibrarySection, LibrarySectionsResponse, Metadatum } from '@/types/plex'
+import type { LibraryResponse, LibrarySection, LibrarySectionsResponse, Media, Metadatum } from '@/types/plex'
 
 const PLEX_TYPE_ID: Record<LibraryKind, number> = { movie: 1, show: 2 }
+
+const DIRECT_CONTAINERS = new Set(['mp4', 'm4v', 'mov', 'hls'])
+const DIRECT_VIDEO = new Set(['h264', 'hevc', ''])
+const DIRECT_AUDIO = new Set(['aac', 'ac3', 'eac3', 'mp3', ''])
+
+const newSessionId = () => `pz-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
+function playbackSubtitle(item: Metadatum): string {
+  if (item.type === 'episode') return `S${item.parentIndex ?? '?'} · E${item.index ?? '?'} — ${item.title}`
+  return item.year?.toString() ?? ''
+}
+
+function canDirectPlay(media: Media | undefined): boolean {
+  if (!media) return false
+  const container = (media.container ?? media.Part?.[0]?.container ?? '').toLowerCase()
+  const video = (media.videoCodec ?? '').toLowerCase()
+  const audio = (media.audioCodec ?? '').toLowerCase()
+  if (container === 'mkv' && DIRECT_VIDEO.has(video) && DIRECT_AUDIO.has(audio)) return true
+  return DIRECT_CONTAINERS.has(container) && DIRECT_VIDEO.has(video) && DIRECT_AUDIO.has(audio)
+}
 
 interface SearchHub {
   type?: string
@@ -180,5 +208,99 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
       const partKey = item.Media?.[0]?.Part?.[0]?.key
       return partKey ? buildUrl(partKey, { 'X-Plex-Token': server.accessToken }) : undefined
     },
+
+    async getPlaybackStream(ratingKey, signal) {
+      const playable = await resolvePlayable(ratingKey, signal)
+      const media = playable.Media?.[0]
+      const durationMs = playable.duration ?? media?.duration ?? 0
+      const startOffsetMs = playable.viewOffset ?? 0
+      const identity = {
+        'X-Plex-Token': server.accessToken,
+        'X-Plex-Client-Identifier': clientIdentifier,
+      }
+      const streamHeaders = plexHeaders(clientIdentifier, server.accessToken)
+
+      if (canDirectPlay(media) && media?.Part?.[0]?.key) {
+        return {
+          url: buildUrl(media.Part[0].key, identity),
+          title: displayTitleOf(playable),
+          subtitle: playbackSubtitle(playable),
+          startOffsetMs,
+          durationMs,
+          headers: streamHeaders,
+          ratingKey: playable.ratingKey,
+        } satisfies PlaybackStream
+      }
+
+      const session = newSessionId()
+      return {
+        url: buildUrl('/video/:/transcode/universal/start.m3u8', {
+          path: `/library/metadata/${playable.ratingKey}`,
+          mediaIndex: 0,
+          partIndex: 0,
+          protocol: 'hls',
+          fastSeek: 1,
+          directPlay: 0,
+          directStream: 1,
+          session,
+          ...identity,
+          'X-Plex-Platform': 'Android',
+          'X-Plex-Device': 'Android TV',
+        }),
+        title: displayTitleOf(playable),
+        subtitle: playbackSubtitle(playable),
+        startOffsetMs,
+        durationMs,
+        headers: streamHeaders,
+        ratingKey: playable.ratingKey,
+      }
+    },
+
+    async reportProgress(ratingKey, state: PlaybackState, timeMs, durationMs) {
+      try {
+        await fetchWithTimeout(
+          buildUrl('/:/timeline', {
+            ratingKey,
+            key: `/library/metadata/${ratingKey}`,
+            identifier: 'com.plexapp.plugins.library',
+            state,
+            time: Math.max(0, Math.round(timeMs)),
+            duration: Math.max(0, Math.round(durationMs)),
+            'X-Plex-Token': server.accessToken,
+            'X-Plex-Client-Identifier': clientIdentifier,
+          }),
+          { headers: plexHeaders(clientIdentifier, server.accessToken) },
+        )
+      } catch {
+        // Timeline updates are best-effort; playback should keep going if the server blips.
+      }
+    },
+  }
+
+  async function resolvePlayable(ratingKey: string, signal?: AbortSignal): Promise<Metadatum> {
+    const item = await get<LibraryResponse>(`/library/metadata/${ratingKey}`, { signal }).then(
+      (data) => data.MediaContainer.Metadata?.[0],
+    )
+    if (!item) throw new PlexRequestError('This title is no longer available.', 404)
+    if (item.type === 'movie' || item.type === 'episode') return item
+    if (item.type === 'show' || item.type === 'season') {
+      const children = await get<LibraryResponse>(`/library/metadata/${ratingKey}/children`, { signal }).then(
+        (data) => data.MediaContainer.Metadata ?? [],
+      )
+      const episode = children.find((child) => child.type === 'episode')
+      if (episode) {
+        const detailed = await get<LibraryResponse>(`/library/metadata/${episode.ratingKey}`, { signal }).then(
+          (data) => data.MediaContainer.Metadata?.[0],
+        )
+        return detailed ?? episode
+      }
+      const season = children.find((child) => child.type === 'season')
+      if (season) return resolvePlayable(season.ratingKey, signal)
+      const leaves = await get<LibraryResponse>(`/library/metadata/${ratingKey}/allLeaves`, { signal }).then(
+        (data) => data.MediaContainer.Metadata ?? [],
+      )
+      if (leaves[0]) return leaves[0]
+    }
+    throw new PlexRequestError('This title cannot be played.', null)
   }
 }

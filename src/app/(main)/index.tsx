@@ -18,6 +18,14 @@ export default function HomeScreen() {
     router.push({ pathname: '/detail/[ratingKey]', params: { ratingKey: item.ratingKey } })
   }, [])
 
+  const playContinueWatching = useCallback((item: Metadatum) => {
+    if (item.type === 'movie' || item.type === 'episode') {
+      router.push({ pathname: '/player/[ratingKey]', params: { ratingKey: item.ratingKey } })
+      return
+    }
+    openItem(item)
+  }, [openItem])
+
   // Initial focus lands on the first card of the top-most row that has content.
   const preferred = [continueWatching, recentMovies, recentShows].find(hasItems)
 
@@ -27,7 +35,7 @@ export default function HomeScreen() {
       <MediaRow
         title="Continue Watching"
         row={continueWatching}
-        onSelect={openItem}
+        onSelect={playContinueWatching}
         showProgress
         preferFirst={preferred === continueWatching}
         emptyMessage="Nothing in progress yet. Start something and it will show up here."

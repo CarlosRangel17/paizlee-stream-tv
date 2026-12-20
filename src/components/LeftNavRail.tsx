@@ -61,6 +61,7 @@ export function LeftNavRail() {
             />
           ))}
         </TVFocusGuideView>
+        <ProfileBadge expanded={expanded} />
         <ConnectionBadge expanded={expanded} />
       </Animated.View>
     </View>
@@ -104,6 +105,22 @@ function Brand({ expanded }: { expanded: boolean }) {
       ) : (
         <Text style={[styles.brandText, styles.brandAccent]}>P</Text>
       )}
+    </View>
+  )
+}
+
+function ProfileBadge({ expanded }: { expanded: boolean }) {
+  const { activeProfile } = useSession()
+  return (
+    <View style={styles.profileBadge}>
+      <View style={[styles.profileDot, { backgroundColor: activeProfile.color }]}>
+        <Text style={styles.profileLetter}>{activeProfile.name.charAt(0).toUpperCase()}</Text>
+      </View>
+      {expanded ? (
+        <Text style={styles.badgeText} numberOfLines={1}>
+          {activeProfile.name}
+        </Text>
+      ) : null}
     </View>
   )
 }
@@ -202,6 +219,26 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: fontSize.md,
     fontWeight: '600',
+  },
+  profileBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
+    height: 28,
+  },
+  profileDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileLetter: {
+    color: colors.canvas,
+    fontSize: fontSize.xs,
+    fontWeight: '800',
   },
   badge: {
     flexDirection: 'row',

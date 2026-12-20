@@ -33,6 +33,7 @@ function RootNavigator() {
     >
       <Stack.Protected guard={status === 'ready'}>
         <Stack.Screen name="(main)" />
+        <Stack.Screen name="player/[ratingKey]" options={{ animation: 'fade' }} />
       </Stack.Protected>
       <Stack.Protected guard={status === 'selectingServer'}>
         <Stack.Screen name="servers" />

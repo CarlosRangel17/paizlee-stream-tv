@@ -1,7 +1,8 @@
 import { filterCatalog } from '@/config/curated'
 import { DEMO_EPISODES, DEMO_IMAGE_HEADERS, DEMO_MOVIES, DEMO_SHOWS } from '@/data/demoCatalog'
-import { byTitle, genresByCount, matchesSearch, normalizeForSearch, recentlyAdded } from '@/lib/library'
-import type { MediaSource } from '@/services/mediaSource'
+import { byTitle, displayTitleOf, genresByCount, matchesSearch, normalizeForSearch, recentlyAdded } from '@/lib/library'
+import { applyDemoProgress, loadDemoProgress, nextDemoProgress, saveDemoProgress } from '@/services/demoProgress'
+import type { MediaSource, PlaybackState, PlaybackStream } from '@/services/mediaSource'
 import type { LibraryKind } from '@/types/app'
 import type { Metadatum } from '@/types/plex'
 
@@ -50,25 +51,59 @@ function episodesOfSeason(showKey: string, season: number): Metadatum[] {
   )
 }
 
-export function createDemoSource(): MediaSource {
+function playbackSubtitle(item: Metadatum): string {
+  if (item.type === 'episode') return `S${item.parentIndex ?? '?'} · E${item.index ?? '?'} — ${item.title}`
+  return item.year?.toString() ?? ''
+}
+
+function findPlayable(ratingKey: string): Metadatum | undefined {
+  const direct = ALL.find((m) => m.ratingKey === ratingKey)
+  if (direct?.type === 'movie' || direct?.type === 'episode') return direct
+  const show = DEMO_SHOWS.find((s) => s.ratingKey === ratingKey)
+  if (show) {
+    return DEMO_EPISODES.filter((e) => e.grandparentRatingKey === show.ratingKey).sort(
+      (a, b) => (a.parentIndex ?? 0) - (b.parentIndex ?? 0) || (a.index ?? 0) - (b.index ?? 0),
+    )[0]
+  }
+  const parsed = parseSeasonKey(ratingKey)
+  if (parsed) return episodesOfSeason(parsed.showKey, parsed.season)[0]
+  return undefined
+}
+
+export function createDemoSource(profileId: string): MediaSource {
+  const overlay = async (items: Metadatum[]): Promise<Metadatum[]> => {
+    const progress = await loadDemoProgress(profileId)
+    return items.map((item) => applyDemoProgress(item, progress[item.ratingKey]))
+  }
+
+  const overlayOne = async (item: Metadatum | undefined): Promise<Metadatum | undefined> => {
+    if (!item) return undefined
+    const progress = await loadDemoProgress(profileId)
+    return applyDemoProgress(item, progress[item.ratingKey])
+  }
+
   return {
     kind: 'demo',
     label: 'Demo Library',
 
     async getContinueWatching() {
-      return ALL.filter((m) => m.viewOffset).sort((a, b) => (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0))
+      const progress = await loadDemoProgress(profileId)
+      const items = ALL.map((item) => applyDemoProgress(item, progress[item.ratingKey])).filter(
+        (m) => m.viewOffset && (m.type === 'movie' || m.type === 'episode'),
+      )
+      return items.sort((a, b) => (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0))
     },
 
     async getRecentlyAdded(kind) {
-      return recentlyAdded(BY_KIND[kind])
+      return overlay(recentlyAdded(BY_KIND[kind]))
     },
 
     async getLibrary(kind) {
-      return [...BY_KIND[kind]].sort(byTitle)
+      return overlay([...BY_KIND[kind]].sort(byTitle))
     },
 
     async getCatalog(kind, filterId = 'all') {
-      return filterCatalog(BY_KIND[kind], filterId)
+      return overlay(filterCatalog(BY_KIND[kind], filterId))
     },
 
     async getGenres(kind) {
@@ -81,21 +116,21 @@ export function createDemoSource(): MediaSource {
         const show = DEMO_SHOWS.find((s) => s.ratingKey === parsed.showKey)
         return show ? seasonsOf(show).find((s) => s.ratingKey === ratingKey) : undefined
       }
-      return ALL.find((m) => m.ratingKey === ratingKey)
+      return overlayOne(ALL.find((m) => m.ratingKey === ratingKey))
     },
 
     async getChildren(ratingKey) {
       const show = DEMO_SHOWS.find((s) => s.ratingKey === ratingKey)
       if (show) return seasonsOf(show)
       const parsed = parseSeasonKey(ratingKey)
-      if (parsed) return episodesOfSeason(parsed.showKey, parsed.season)
+      if (parsed) return overlay(episodesOfSeason(parsed.showKey, parsed.season))
       return []
     },
 
     async search(query) {
       const q = normalizeForSearch(query)
       if (!q) return []
-      return [...DEMO_MOVIES, ...DEMO_SHOWS].filter((m) => matchesSearch(m, q))
+      return overlay([...DEMO_MOVIES, ...DEMO_SHOWS].filter((m) => matchesSearch(m, q)))
     },
 
     imageSource(path) {
@@ -104,6 +139,28 @@ export function createDemoSource(): MediaSource {
 
     streamUrl(item) {
       return item.Media?.[0]?.Part?.[0]?.key
+    },
+
+    async getPlaybackStream(ratingKey) {
+      const item = await overlayOne(findPlayable(ratingKey))
+      const url = item?.Media?.[0]?.Part?.[0]?.key
+      if (!item || !url) throw new Error('This title cannot be played in Demo Mode.')
+      return {
+        url,
+        title: displayTitleOf(item),
+        subtitle: playbackSubtitle(item),
+        startOffsetMs: item.viewOffset ?? 0,
+        durationMs: item.duration ?? item.Media?.[0]?.duration ?? 0,
+        headers: DEMO_IMAGE_HEADERS,
+        ratingKey: item.ratingKey,
+      } satisfies PlaybackStream
+    },
+
+    async reportProgress(ratingKey: string, state: PlaybackState, timeMs: number, durationMs: number) {
+      const playable = findPlayable(ratingKey)
+      const key = playable?.ratingKey ?? ratingKey
+      const prev = await loadDemoProgress(profileId)
+      await saveDemoProgress(profileId, nextDemoProgress(prev, key, state, timeMs, durationMs))
     },
   }
 }

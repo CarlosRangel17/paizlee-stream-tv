@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useFocusEffect } from 'expo-router'
 import { isAbortError } from '@/config/plex'
 import { useMediaSource } from '@/context/SessionContext'
 import type { Metadatum } from '@/types/plex'
@@ -55,6 +56,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [source, reloadToken])
 
   const reload = useCallback(() => setReloadToken((n) => n + 1), [])
+  const skipFocusReload = useRef(true)
+
+  useFocusEffect(
+    useCallback(() => {
+      if (skipFocusReload.current) {
+        skipFocusReload.current = false
+        return
+      }
+      reload()
+    }, [reload]),
+  )
 
   const value = useMemo<LibraryValue>(
     () => ({ continueWatching, recentMovies, recentShows, reload }),

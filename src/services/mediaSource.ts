@@ -2,6 +2,20 @@ import type { ImageSource } from 'expo-image'
 import type { LibraryKind } from '@/types/app'
 import type { Metadatum } from '@/types/plex'
 
+export type PlaybackState = 'playing' | 'paused' | 'stopped'
+
+/** Stream the native player needs; screens never assemble Plex or Demo URLs themselves. */
+export interface PlaybackStream {
+  url: string
+  title: string
+  subtitle: string
+  startOffsetMs: number
+  durationMs: number
+  headers: Record<string, string>
+  /** Playable movie/episode key after resolving a show or season. */
+  ratingKey: string
+}
+
 /** Everything screens need from a library, so they never branch on Plex vs. Demo Mode. */
 export interface MediaSource {
   readonly kind: 'plex' | 'demo'
@@ -20,4 +34,8 @@ export interface MediaSource {
   search(query: string, signal?: AbortSignal): Promise<Metadatum[]>
   imageSource(path: string | undefined, width: number, height: number): ImageSource | undefined
   streamUrl(item: Metadatum): string | undefined
+  /** Resolve a movie, episode, or show into a playable HLS/direct-play stream. */
+  getPlaybackStream(ratingKey: string, signal?: AbortSignal): Promise<PlaybackStream>
+  /** Persist watch progress on the live server, or in local Demo Mode history. */
+  reportProgress(ratingKey: string, state: PlaybackState, timeMs: number, durationMs: number): Promise<void>
 }

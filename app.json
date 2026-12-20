@@ -46,6 +46,15 @@
           "imageWidth": 480,
           "resizeMode": "contain"
         }
+      ],
+      [
+        "react-native-video",
+        {
+          "androidExtensions": {
+            "useExoplayerHls": true,
+            "useExoplayerDash": true
+          }
+        }
       ]
     ],
     "android": {

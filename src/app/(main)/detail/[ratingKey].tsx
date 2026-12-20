@@ -162,8 +162,12 @@ function DetailBody({ item }: { item: Metadatum }) {
     router.push({ pathname: '/search', params: { q: name } })
   }
 
+  const playTitle = () => {
+    router.push({ pathname: '/player/[ratingKey]', params: { ratingKey: item.ratingKey } })
+  }
+
   const openEpisode = (episode: Metadatum) => {
-    router.push({ pathname: '/detail/[ratingKey]', params: { ratingKey: episode.ratingKey } })
+    router.push({ pathname: '/player/[ratingKey]', params: { ratingKey: episode.ratingKey } })
   }
 
   return (
@@ -226,10 +230,10 @@ function DetailBody({ item }: { item: Metadatum }) {
                 variant="primary"
                 size="lg"
                 hasTVPreferredFocus
+                onPress={playTitle}
               />
               <TVButton label="Back" icon="arrow-back" onPress={() => router.back()} />
             </TVFocusGuideView>
-            <Text style={styles.note}>Playback arrives with the player in the next milestone.</Text>
           </View>
         </View>
 
@@ -408,11 +412,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.xl,
     flexDirection: 'row',
     gap: spacing.lg,
-  },
-  note: {
-    marginTop: spacing.sm,
-    color: colors.textDim,
-    fontSize: fontSize.xs,
   },
   section: {
     marginTop: spacing.xl,
