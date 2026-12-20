@@ -1,10 +1,21 @@
 {
   "expo": {
+    "name": "Paizlee Stream",
+    "slug": "paizlee-stream-tv",
+    "version": "1.0.0",
+    "scheme": "paizleestream",
+    "orientation": "landscape",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0c0a12",
+    "icon": "./assets/images/icon-760x760.png",
     "plugins": [
       [
         "@react-native-tvos/config-tv",
         {
-          "androidTVBanner": "./assets/images/icon-400x240.png",
+          "isTV": true,
+          "androidTVRequired": true,
+          "androidTVBanner": "./assets/images/tv-banner-320x180.png",
+          "androidTVIcon": "./assets/images/icon-760x760.png",
           "appleTVImages": {
             "icon": "./assets/images/icon-1280x768.png",
             "iconSmall": "./assets/images/icon-400x240.png",
@@ -15,19 +26,34 @@
             "topShelfWide2x": "./assets/images/icon-4640x1440.png"
           }
         }
+      ],
+      "expo-router",
+      "expo-image",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/icon-1920x720.png",
+          "backgroundColor": "#0c0a12",
+          "imageWidth": 480,
+          "resizeMode": "contain"
+        }
       ]
     ],
     "android": {
-      "splash": {
-        "image": "./assets/images/icon-1920x720.png"
-      }
+      "package": "com.paizleestream.tv",
+      "versionCode": 1
     },
     "ios": {
-      "splash": {
-        "image": "./assets/images/icon-1920x720.png"
-      }
-    },
-    "name": "paizlee-stream-tv",
-    "slug": "paizlee-stream-tv"
+      "bundleIdentifier": "com.paizleestream.tv"
+    }
   }
 }
