@@ -41,7 +41,17 @@ let mediaId = 1
 function media(stream: string, durationMs: number): Metadatum['Media'] {
   const id = mediaId++
   const container = stream.endsWith('.m3u8') ? 'hls' : 'mp4'
-  return [{ id, duration: durationMs, container, Part: [{ id, key: stream, duration: durationMs, file: stream, size: 0, container }] }]
+  return [
+    {
+      id,
+      duration: durationMs,
+      container,
+      videoResolution: '1080',
+      audioCodec: 'aac',
+      audioChannels: 2,
+      Part: [{ id, key: stream, duration: durationMs, file: stream, size: 0, container }],
+    },
+  ]
 }
 
 function toMetadatum(t: DemoTitle): Metadatum {

@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 export const STORAGE_KEYS = {
   clientId: 'paizlee.clientId.v1',
   session: 'paizlee.session.v1',
+  recentSearches: 'paizlee.recentSearches.v1',
 } as const
 
 export async function readJson<T>(key: string, guard: (v: unknown) => v is T): Promise<T | null> {

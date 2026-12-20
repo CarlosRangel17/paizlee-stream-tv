@@ -57,4 +57,6 @@ export const layout = {
   posterWidth: 136,
   posterHeight: 204,
   posterGap: spacing.lg,
+  /** 1080p Android TV catalogs use a 5-column poster grid. */
+  catalogColumns: 5,
 } as const

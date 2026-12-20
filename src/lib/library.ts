@@ -1,8 +1,17 @@
-import type { Metadatum } from '@/types/plex'
+import type { Media, Metadatum } from '@/types/plex'
 
 export const ROW_LIMIT = 40
 
 export const tagsOf = (tags: { tag: string }[] | undefined): string[] => (tags ?? []).map((t) => t.tag)
+
+export const hasGenre = (m: Metadatum, genre: string): boolean =>
+  (m.Genre ?? []).some((g) => g.tag.toLowerCase() === genre.toLowerCase())
+
+export const hasActor = (m: Metadatum, actor: string): boolean =>
+  (m.Role ?? []).some((r) => r.tag.toLowerCase() === actor.toLowerCase())
+
+export const hasDirector = (m: Metadatum, director: string): boolean =>
+  (m.Director ?? []).some((d) => d.tag.toLowerCase() === director.toLowerCase())
 
 export const score = (m: Metadatum): number => m.audienceRating ?? m.rating ?? 0
 
@@ -15,6 +24,15 @@ export function recentlyAdded(items: Metadatum[], limit = ROW_LIMIT): Metadatum[
   return [...items].sort(byAddedAt).slice(0, limit)
 }
 
+/** Genres present in a library, most common first. */
+export function genresByCount(items: Metadatum[]): { genre: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const m of items) for (const g of tagsOf(m.Genre)) counts.set(g, (counts.get(g) ?? 0) + 1)
+  return [...counts.entries()]
+    .map(([genre, count]) => ({ genre, count }))
+    .sort((a, b) => b.count - a.count || a.genre.localeCompare(b.genre))
+}
+
 export function normalizeForSearch(s: string): string {
   return s
     .normalize('NFKD')
@@ -22,6 +40,64 @@ export function normalizeForSearch(s: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
+}
+
+export function matchesSearch(m: Metadatum, query: string): boolean {
+  const q = normalizeForSearch(query)
+  if (!q) return false
+  const fields = [
+    m.title,
+    m.originalTitle ?? '',
+    m.grandparentTitle ?? '',
+    ...tagsOf(m.Genre),
+    ...tagsOf(m.Role),
+    ...tagsOf(m.Director),
+  ]
+  return fields.some((s) => normalizeForSearch(s).includes(q))
+}
+
+export interface CatalogPill {
+  id: string
+  label: string
+}
+
+/** All, Horror, Comedy, then remaining library genres (Horror/Comedy already pinned). */
+export function catalogPills(genres: string[]): CatalogPill[] {
+  const pills: CatalogPill[] = [
+    { id: 'all', label: 'All' },
+    { id: 'horror', label: 'Horror' },
+    { id: 'comedy', label: 'Comedy' },
+  ]
+  for (const genre of genres) {
+    const lower = genre.toLowerCase()
+    if (lower === 'horror' || lower === 'comedy') continue
+    pills.push({ id: `genre:${genre}`, label: genre })
+  }
+  return pills
+}
+
+export function formatResolution(value: string | undefined): string | null {
+  if (!value) return null
+  return /^\d+$/.test(value) ? `${value}p` : value.toUpperCase()
+}
+
+export function formatAudio(media: Media | undefined): string | null {
+  if (!media) return null
+  const codec = media.audioCodec?.toUpperCase()
+  const channels =
+    media.audioChannels === 8 ? '7.1' : media.audioChannels === 6 ? '5.1' : media.audioChannels ? `${media.audioChannels}.0` : null
+  return [codec, channels].filter(Boolean).join(' ') || null
+}
+
+export function uniqueByRatingKey(items: Metadatum[]): Metadatum[] {
+  const seen = new Set<string>()
+  const result: Metadatum[] = []
+  for (const item of items) {
+    if (seen.has(item.ratingKey)) continue
+    seen.add(item.ratingKey)
+    result.push(item)
+  }
+  return result
 }
 
 export function formatDuration(ms: number | undefined): string | null {

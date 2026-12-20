@@ -14,9 +14,11 @@ interface PosterCardProps {
   onPress: (item: Metadatum) => void
   showProgress?: boolean
   hasTVPreferredFocus?: boolean
+  /** Override the default row poster width (used by catalog grids). */
+  width?: number
 }
 
-function PosterCardImpl({ item, onPress, showProgress, hasTVPreferredFocus }: PosterCardProps) {
+function PosterCardImpl({ item, onPress, showProgress, hasTVPreferredFocus, width }: PosterCardProps) {
   const source = useMediaSource()
   const [failed, setFailed] = useState(false)
   const title = displayTitleOf(item)
@@ -26,7 +28,7 @@ function PosterCardImpl({ item, onPress, showProgress, hasTVPreferredFocus }: Po
   const progress = showProgress ? progressOf(item) : undefined
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, width !== undefined && { width }]}>
       <FocusableCard
         onPress={() => onPress(item)}
         hasTVPreferredFocus={hasTVPreferredFocus}

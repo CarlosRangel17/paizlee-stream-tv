@@ -1,5 +1,6 @@
 import { PlexRequestError, fetchWithTimeout, isAbortError, plexHeaders } from '@/config/plex'
-import { ROW_LIMIT, byAddedAt, normalizeForSearch } from '@/lib/library'
+import { filterCatalog } from '@/config/curated'
+import { ROW_LIMIT, byAddedAt, genresByCount, matchesSearch, normalizeForSearch, uniqueByRatingKey } from '@/lib/library'
 import type { MediaSource } from '@/services/mediaSource'
 import type { SavedServer } from '@/services/plexAuth'
 import type { LibraryKind } from '@/types/app'
@@ -7,9 +8,22 @@ import type { LibraryResponse, LibrarySection, LibrarySectionsResponse, Metadatu
 
 const PLEX_TYPE_ID: Record<LibraryKind, number> = { movie: 1, show: 2 }
 
+interface SearchHub {
+  type?: string
+  Metadata?: Metadatum[]
+}
+
+interface SearchResponse {
+  MediaContainer: {
+    Metadata?: Metadatum[]
+    Hub?: SearchHub[]
+  }
+}
+
 export function createPlexSource(server: SavedServer, clientIdentifier: string): MediaSource {
   const headers = plexHeaders(clientIdentifier, server.accessToken)
   let sectionsPromise: Promise<LibrarySection[]> | null = null
+  const libraryCache: Partial<Record<LibraryKind, Promise<Metadatum[]>>> = {}
 
   const buildUrl = (path: string, params: Record<string, string | number> = {}) => {
     const query = Object.entries(params)
@@ -63,6 +77,30 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
     return results.flat()
   }
 
+  async function loadLibrary(kind: LibraryKind, signal?: AbortSignal): Promise<Metadatum[]> {
+    libraryCache[kind] ??= acrossSections(kind, undefined, async (section) => {
+      const data = await get<LibraryResponse>(`/library/sections/${section.key}/all`, {
+        params: { type: PLEX_TYPE_ID[kind] },
+      })
+      return data.MediaContainer.Metadata ?? []
+    }).catch((err: unknown) => {
+      delete libraryCache[kind]
+      throw err
+    })
+    if (signal?.aborted) {
+      const err = new Error('Aborted')
+      err.name = 'AbortError'
+      throw err
+    }
+    return libraryCache[kind]!
+  }
+
+  function metadataFromSearch(data: SearchResponse): Metadatum[] {
+    const direct = data.MediaContainer.Metadata ?? []
+    const fromHubs = (data.MediaContainer.Hub ?? []).flatMap((hub) => hub.Metadata ?? [])
+    return uniqueByRatingKey([...direct, ...fromHubs]).filter((m) => m.type === 'movie' || m.type === 'show')
+  }
+
   return {
     kind: 'plex',
     label: server.name,
@@ -85,13 +123,15 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
     },
 
     async getLibrary(kind, signal) {
-      return acrossSections(kind, signal, async (section) => {
-        const data = await get<LibraryResponse>(`/library/sections/${section.key}/all`, {
-          params: { type: PLEX_TYPE_ID[kind] },
-          signal,
-        })
-        return data.MediaContainer.Metadata ?? []
-      })
+      return loadLibrary(kind, signal)
+    },
+
+    async getCatalog(kind, filterId = 'all', signal) {
+      return filterCatalog(await loadLibrary(kind, signal), filterId)
+    },
+
+    async getGenres(kind, signal) {
+      return genresByCount(await loadLibrary(kind, signal)).map(({ genre }) => genre)
     },
 
     async getMetadata(ratingKey, signal) {
@@ -99,11 +139,27 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
       return data.MediaContainer.Metadata?.[0]
     },
 
+    async getChildren(ratingKey, signal) {
+      const data = await get<LibraryResponse>(`/library/metadata/${ratingKey}/children`, { signal })
+      const children = data.MediaContainer.Metadata ?? []
+      if (children.length) return children
+      const leaves = await get<LibraryResponse>(`/library/metadata/${ratingKey}/allLeaves`, { signal })
+      return leaves.MediaContainer.Metadata ?? []
+    },
+
     async search(query, signal) {
       const q = normalizeForSearch(query)
       if (!q) return []
-      const data = await get<LibraryResponse>('/search', { params: { query: q }, signal, size: ROW_LIMIT })
-      return (data.MediaContainer.Metadata ?? []).filter((m) => m.type === 'movie' || m.type === 'show')
+      const [movies, shows, hub] = await Promise.all([
+        loadLibrary('movie', signal),
+        loadLibrary('show', signal),
+        get<SearchResponse>('/hubs/search', { params: { query: q }, signal, size: ROW_LIMIT }).catch((err: unknown) => {
+          if (isAbortError(err) && signal?.aborted) throw err
+          return get<SearchResponse>('/search', { params: { query: q }, signal, size: ROW_LIMIT })
+        }),
+      ])
+      const local = [...movies, ...shows].filter((m) => matchesSearch(m, q))
+      return uniqueByRatingKey([...local, ...metadataFromSearch(hub)])
     },
 
     imageSource(path, width, height) {

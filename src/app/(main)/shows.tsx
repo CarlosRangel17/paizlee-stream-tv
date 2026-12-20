@@ -1,12 +1,5 @@
-import { StubScreen } from '@/components/StubScreen'
+import { CatalogScreen } from '@/components/CatalogScreen'
 
 export default function ShowsScreen() {
-  return (
-    <StubScreen
-      eyebrow="Library"
-      title="TV Shows"
-      icon="tv-outline"
-      message="Browsing every show, season and episode is coming next. Recently added shows are available on Home."
-    />
-  )
+  return <CatalogScreen kind="show" title="TV Shows" emptyLibrary="No TV libraries were found on this server." />
 }
