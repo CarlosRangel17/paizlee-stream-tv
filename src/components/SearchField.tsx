@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { StyleSheet, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { FocusableCard } from '@/components/FocusableCard'
-import { colors, fontSize, radii, spacing } from '@/theme'
+import { fontSize, radii, spacing, themedStyles, useColors } from '@/theme'
 
 interface SearchFieldProps {
   value: string
@@ -16,6 +16,8 @@ interface SearchFieldProps {
  * The TextInput stays non-focusable until then so it cannot trap directional focus.
  */
 export function SearchField({ value, onChangeText, onSubmit, hasTVPreferredFocus }: SearchFieldProps) {
+  const styles = useStyles()
+  const colors = useColors()
   const inputRef = useRef<TextInput>(null)
   const [editing, setEditing] = useState(false)
 
@@ -35,7 +37,7 @@ export function SearchField({ value, onChangeText, onSubmit, hasTVPreferredFocus
     >
       {({ focused }) => (
         <View style={styles.row}>
-          <Ionicons name="search" size={22} color={focused || editing ? colors.goldBright : colors.textMuted} />
+          <Ionicons name="search" size={22} color={focused || editing ? colors.accent : colors.textMuted} />
           <TextInput
             ref={inputRef}
             value={value}
@@ -62,27 +64,29 @@ export function SearchField({ value, onChangeText, onSubmit, hasTVPreferredFocus
   )
 }
 
-const styles = StyleSheet.create({
-  card: {
-    flex: 1,
-  },
-  surface: {
-    backgroundColor: colors.cardRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 44,
-  },
-  input: {
-    flex: 1,
-    color: colors.text,
-    fontSize: fontSize.lg,
-    paddingVertical: spacing.sm,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    card: {
+      flex: 1,
+    },
+    surface: {
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.sm,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      minHeight: 44,
+    },
+    input: {
+      flex: 1,
+      color: colors.text,
+      fontSize: fontSize.lg,
+      paddingVertical: spacing.sm,
+    },
+  }),
+)

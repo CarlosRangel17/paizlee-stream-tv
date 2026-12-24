@@ -1,11 +1,12 @@
 import { Stack } from 'expo-router'
-import { colors } from '@/theme'
+import { useColors } from '@/theme'
 
 export const unstable_settings = {
   initialRouteName: 'welcome',
 }
 
 export default function AuthLayout() {
+  const colors = useColors()
   return (
     <Stack
       screenOptions={{

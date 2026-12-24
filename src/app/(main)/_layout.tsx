@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
-import { BackHandler, StyleSheet, TVFocusGuideView, View } from 'react-native'
+import { BackHandler, StyleSheet, View } from 'react-native'
 import { Stack, router, usePathname } from 'expo-router'
 import { LeftNavRail } from '@/components/LeftNavRail'
+import { TVFocusGuide } from '@/components/TVFocusGuide'
 import { LibraryProvider } from '@/context/LibraryContext'
-import { colors } from '@/theme'
+import { useColors } from '@/theme'
 
 const TOP_LEVEL = new Set(['/search', '/movies', '/shows', '/profiles'])
 
@@ -13,6 +14,7 @@ export const unstable_settings = {
 
 export default function MainLayout() {
   const pathname = usePathname()
+  const colors = useColors()
 
   // Back from a rail destination returns Home; Back on Home exits; Back on Detail pops.
   useEffect(() => {
@@ -26,9 +28,9 @@ export default function MainLayout() {
 
   return (
     <LibraryProvider>
-      <View style={styles.shell}>
+      <View style={[styles.shell, { backgroundColor: colors.canvas }]}>
         <LeftNavRail />
-        <TVFocusGuideView autoFocus style={styles.content}>
+        <TVFocusGuide autoFocus style={styles.content}>
           <Stack
             screenOptions={{
               headerShown: false,
@@ -43,7 +45,7 @@ export default function MainLayout() {
             <Stack.Screen name="profiles" />
             <Stack.Screen name="detail/[ratingKey]" />
           </Stack>
-        </TVFocusGuideView>
+        </TVFocusGuide>
       </View>
     </LibraryProvider>
   )
@@ -53,7 +55,6 @@ const styles = StyleSheet.create({
   shell: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: colors.canvas,
   },
   content: {
     flex: 1,

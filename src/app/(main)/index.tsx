@@ -5,12 +5,13 @@ import { MediaRow } from '@/components/MediaRow'
 import { ScreenHeader } from '@/components/ScreenHeader'
 import { useLibrary, type RowState } from '@/context/LibraryContext'
 import { useMediaSource } from '@/context/SessionContext'
-import { colors, spacing } from '@/theme'
+import { spacing, themedStyles } from '@/theme'
 import type { Metadatum } from '@/types/plex'
 
 const hasItems = (row: RowState) => row.status === 'ready' && row.items.length > 0
 
 export default function HomeScreen() {
+  const styles = useStyles()
   const source = useMediaSource()
   const { continueWatching, recentMovies, recentShows } = useLibrary()
 
@@ -58,12 +59,14 @@ export default function HomeScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  content: {
-    paddingBottom: spacing.xxxl,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    content: {
+      paddingBottom: spacing.xxxl,
+    },
+  }),
+)

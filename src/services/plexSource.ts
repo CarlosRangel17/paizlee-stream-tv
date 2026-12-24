@@ -5,10 +5,12 @@ import {
   byAddedAt,
   displayTitleOf,
   genresByCount,
+  hasActor,
   matchesSearch,
   normalizeForSearch,
   uniqueByRatingKey,
 } from '@/lib/library'
+import { plexSubtitleOptions } from '@/lib/subtitles'
 import type { MediaSource, PlaybackState, PlaybackStream } from '@/services/mediaSource'
 import type { SavedServer } from '@/services/plexAuth'
 import type { LibraryKind } from '@/types/app'
@@ -129,9 +131,69 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
     return uniqueByRatingKey([...direct, ...fromHubs]).filter((m) => m.type === 'movie' || m.type === 'show')
   }
 
+  /** Optional server features: a failure means "nothing to show", but cancellation still propagates. */
+  async function optional<T>(request: Promise<T>, fallback: T, signal?: AbortSignal): Promise<T> {
+    try {
+      return await request
+    } catch (err) {
+      if (signal?.aborted) throw err
+      return fallback
+    }
+  }
+
+  /** Maps server results back onto the loaded library (episodes count as their show). */
+  async function toLibraryItems(kind: LibraryKind, results: Metadatum[], signal?: AbortSignal): Promise<Metadatum[]> {
+    const byKey = new Map((await loadLibrary(kind, signal)).map((m) => [m.ratingKey, m]))
+    const keys = results.map((m) => (m.type === 'episode' ? (m.grandparentRatingKey ?? m.ratingKey) : m.ratingKey))
+    return uniqueByRatingKey(keys.flatMap((key) => byKey.get(key) ?? []))
+  }
+
+  const metadataAt = (path: string, signal?: AbortSignal, params?: Record<string, string | number>) =>
+    get<LibraryResponse>(path, { params, signal }).then((data) => data.MediaContainer.Metadata ?? [])
+
   return {
     kind: 'plex',
+    id: server.clientIdentifier,
     label: server.name,
+
+    async listCollections(kind, signal) {
+      const matching = (await sections(signal)).filter((s) => s.type === kind)
+      const [collections, playlists] = await Promise.all([
+        Promise.all(matching.map((s) => optional(metadataAt(`/library/sections/${s.key}/collections`, signal), [], signal))),
+        optional(metadataAt('/playlists', signal, { playlistType: 'video' }), [], signal),
+      ])
+      return [
+        ...collections.flat().map((c) => ({ id: c.ratingKey, title: c.title, playlist: false })),
+        ...playlists.map((p) => ({ id: p.ratingKey, title: p.title, playlist: true })),
+      ]
+    },
+
+    async getCollectionItems(kind, collection, signal) {
+      const path = collection.playlist
+        ? `/playlists/${collection.id}/items`
+        : `/library/collections/${collection.id}/children`
+      return toLibraryItems(kind, await optional(metadataAt(path, signal), [], signal), signal)
+    },
+
+    async getActorItems(kind, name, signal) {
+      // Section listings only carry each title's first few roles, so ask the server to filter by actor.
+      const filtered = await acrossSections(kind, signal, async (section) => {
+        const type = PLEX_TYPE_ID[kind]
+        const directory = await optional(
+          get<{ MediaContainer: { Directory?: { key: string; title: string }[] } }>(
+            `/library/sections/${section.key}/actor`,
+            { params: { type }, signal },
+          ).then((data) => data.MediaContainer.Directory ?? []),
+          [],
+          signal,
+        )
+        const actor = directory.find((entry) => entry.title.toLowerCase() === name.trim().toLowerCase())
+        if (!actor) return []
+        return optional(metadataAt(`/library/sections/${section.key}/all`, signal, { type, actor: actor.key }), [], signal)
+      })
+      const listed = (await loadLibrary(kind, signal)).filter((m) => hasActor(m, name.trim()))
+      return toLibraryItems(kind, [...filtered, ...listed], signal)
+    },
 
     async getContinueWatching(signal) {
       const data = await get<LibraryResponse>('/library/onDeck', { signal, size: ROW_LIMIT })
@@ -209,31 +271,38 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
       return partKey ? buildUrl(partKey, { 'X-Plex-Token': server.accessToken }) : undefined
     },
 
-    async getPlaybackStream(ratingKey, signal) {
+    async getPlaybackStream(ratingKey, signal, { burnSubtitleId, startOffsetMs } = {}) {
       const playable = await resolvePlayable(ratingKey, signal)
       const media = playable.Media?.[0]
-      const durationMs = playable.duration ?? media?.duration ?? 0
-      const startOffsetMs = playable.viewOffset ?? 0
+      const part = media?.Part?.[0]
       const identity = {
         'X-Plex-Token': server.accessToken,
         'X-Plex-Client-Identifier': clientIdentifier,
       }
-      const streamHeaders = plexHeaders(clientIdentifier, server.accessToken)
+      const directPlayable = canDirectPlay(media) && Boolean(part?.key)
+      const base = {
+        title: displayTitleOf(playable),
+        subtitle: playbackSubtitle(playable),
+        startOffsetMs: startOffsetMs ?? playable.viewOffset ?? 0,
+        durationMs: playable.duration ?? media?.duration ?? 0,
+        headers: plexHeaders(clientIdentifier, server.accessToken),
+        ratingKey: playable.ratingKey,
+        subtitles: plexSubtitleOptions(part?.Stream, (key) => buildUrl(key, { encoding: 'utf-8', ...identity })),
+        directPlayable,
+      }
 
-      if (canDirectPlay(media) && media?.Part?.[0]?.key) {
-        return {
-          url: buildUrl(media.Part[0].key, identity),
-          title: displayTitleOf(playable),
-          subtitle: playbackSubtitle(playable),
-          startOffsetMs,
-          durationMs,
-          headers: streamHeaders,
-          ratingKey: playable.ratingKey,
-        } satisfies PlaybackStream
+      if (directPlayable && part && burnSubtitleId === undefined) {
+        return { ...base, url: buildUrl(part.key, identity) } satisfies PlaybackStream
+      }
+
+      // Burn-in applies to whichever subtitle is selected on the part.
+      if (burnSubtitleId !== undefined && part) {
+        await selectSubtitle(part.id, burnSubtitleId, signal)
       }
 
       const session = newSessionId()
       return {
+        ...base,
         url: buildUrl('/video/:/transcode/universal/start.m3u8', {
           path: `/library/metadata/${playable.ratingKey}`,
           mediaIndex: 0,
@@ -242,18 +311,26 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
           fastSeek: 1,
           directPlay: 0,
           directStream: 1,
+          // "none" keeps the server from burning in its own pick underneath ours.
+          subtitles: burnSubtitleId === undefined ? 'none' : 'burn',
           session,
           ...identity,
           'X-Plex-Platform': 'Android',
           'X-Plex-Device': 'Android TV',
         }),
-        title: displayTitleOf(playable),
-        subtitle: playbackSubtitle(playable),
-        startOffsetMs,
-        durationMs,
-        headers: streamHeaders,
-        ratingKey: playable.ratingKey,
-      }
+        burnedSubtitleId: burnSubtitleId,
+        transcodeSession: session,
+      } satisfies PlaybackStream
+    },
+
+    releaseStream({ transcodeSession }) {
+      if (!transcodeSession) return
+      void fetchWithTimeout(
+        buildUrl('/video/:/transcode/universal/stop', { session: transcodeSession }),
+        { headers },
+      ).catch(() => {
+        // The server reaps idle sessions on its own.
+      })
     },
 
     async reportProgress(ratingKey, state: PlaybackState, timeMs, durationMs) {
@@ -275,6 +352,15 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
         // Timeline updates are best-effort; playback should keep going if the server blips.
       }
     },
+  }
+
+  async function selectSubtitle(partId: number, streamId: number, signal?: AbortSignal) {
+    const res = await fetchWithTimeout(buildUrl(`/library/parts/${partId}`, { subtitleStreamID: streamId, allParts: 1 }), {
+      method: 'PUT',
+      headers,
+      signal,
+    })
+    if (!res.ok) throw new PlexRequestError(`${server.name} could not switch subtitles (${res.status}).`, res.status)
   }
 
   async function resolvePlayable(ratingKey: string, signal?: AbortSignal): Promise<Metadatum> {
@@ -299,7 +385,8 @@ export function createPlexSource(server: SavedServer, clientIdentifier: string):
       const leaves = await get<LibraryResponse>(`/library/metadata/${ratingKey}/allLeaves`, { signal }).then(
         (data) => data.MediaContainer.Metadata ?? [],
       )
-      if (leaves[0]) return leaves[0]
+      // Leaf listings omit the stream details needed for subtitles.
+      if (leaves[0]) return resolvePlayable(leaves[0].ratingKey, signal)
     }
     throw new PlexRequestError('This title cannot be played.', null)
   }

@@ -1,16 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  BackHandler,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type HWEvent,
+  useTVEventHandler as useNativeTVEventHandler,
+} from 'react-native'
 import { router, useLocalSearchParams } from 'expo-router'
-import Video, { ViewType, type OnLoadData, type OnProgressData, type VideoRef } from 'react-native-video'
-import { useTVEventHandler, type HWEvent } from 'react-native'
+import Video, {
+  ViewType,
+  type ISO639_1,
+  type OnLoadData,
+  type OnProgressData,
+  type SelectedTrackType,
+  type TextTrackType,
+  type VideoRef,
+} from 'react-native-video'
 import { PlayerOsd } from '@/components/PlayerOsd'
+import { SubtitlePicker } from '@/components/SubtitlePicker'
 import { TVButton } from '@/components/TVButton'
 import { isAbortError } from '@/config/plex'
 import { useMediaSource } from '@/context/SessionContext'
-import type { PlaybackState, PlaybackStream } from '@/services/mediaSource'
-import { colors, fontSize, spacing } from '@/theme'
+import {
+  SIDECAR_PREFIX,
+  defaultSubtitle,
+  mergeNativeTracks,
+  needsBurnIn,
+  subtitleSelection,
+  type NativeTextTrack,
+  type SubtitleOption,
+} from '@/lib/subtitles'
+import type { PlaybackOptions, PlaybackState, PlaybackStream } from '@/services/mediaSource'
+import { fontSize, spacing, themedStyles, useColors } from '@/theme'
 
 const CONTROLS_HIDE_MS = 4_000
+const useTVEventHandler = typeof useNativeTVEventHandler === 'function' ? useNativeTVEventHandler : () => undefined
 const PROGRESS_REPORT_MS = 10_000
 const REWIND_MS = 15_000
 const FORWARD_MS = 30_000
@@ -25,11 +52,15 @@ export default function PlayerScreen() {
   const params = useLocalSearchParams<{ ratingKey: string | string[] }>()
   const ratingKey = paramOf(params.ratingKey)
   const source = useMediaSource()
+  const styles = useStyles()
+  const colors = useColors()
   const videoRef = useRef<VideoRef>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reportTimer = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const [stream, setStream] = useState<PlaybackStream | null>(null)
+  /** Null for the first load; set when the stream has to be rebuilt for a subtitle change. */
+  const [request, setRequest] = useState<PlaybackOptions | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [paused, setPaused] = useState(false)
   const [buffering, setBuffering] = useState(true)
@@ -38,22 +69,30 @@ export default function PlayerScreen() {
   const [positionMs, setPositionMs] = useState(0)
   const [durationMs, setDurationMs] = useState(0)
   const [playerError, setPlayerError] = useState<string | null>(null)
+  const [nativeTracks, setNativeTracks] = useState<NativeTextTrack[] | null>(null)
+  const [subtitleId, setSubtitleId] = useState<string | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+
+  const osdShowing = osdVisible && stream !== null && !loadError && !playerError
 
   const pausedRef = useRef(paused)
-  const osdVisibleRef = useRef(osdVisible)
+  const osdShowingRef = useRef(osdShowing)
   const scrubbingRef = useRef(scrubbing)
   const positionRef = useRef(positionMs)
   const durationRef = useRef(durationMs)
   const streamRef = useRef(stream)
+  const pickerOpenRef = useRef(pickerOpen)
+  const choseSubtitleRef = useRef(false)
 
   useEffect(() => {
     pausedRef.current = paused
-    osdVisibleRef.current = osdVisible
+    osdShowingRef.current = osdShowing
     scrubbingRef.current = scrubbing
     positionRef.current = positionMs
     durationRef.current = durationMs
     streamRef.current = stream
-  }, [paused, osdVisible, scrubbing, positionMs, durationMs, stream])
+    pickerOpenRef.current = pickerOpen
+  }, [paused, osdShowing, scrubbing, positionMs, durationMs, stream, pickerOpen])
 
   const report = useCallback(
     (state: PlaybackState) => {
@@ -64,13 +103,23 @@ export default function PlayerScreen() {
     [source],
   )
 
-  const pokeControls = useCallback(() => {
-    setOsdVisible(true)
+  const scheduleHide = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current)
     hideTimer.current = setTimeout(() => {
-      if (!pausedRef.current) setOsdVisible(false)
+      if (!pausedRef.current && !pickerOpenRef.current) setOsdVisible(false)
     }, CONTROLS_HIDE_MS)
   }, [])
+
+  const pokeControls = useCallback(() => {
+    setOsdVisible(true)
+    scheduleHide()
+  }, [scheduleHide])
+
+  /** Brings the hidden OSD back, with focus on the control bar rather than the scrubber. */
+  const wakeControls = useCallback(() => {
+    setScrubbing(false)
+    pokeControls()
+  }, [pokeControls])
 
   const seekTo = useCallback(
     (nextMs: number) => {
@@ -100,29 +149,48 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     const controller = new AbortController()
-    source
-      .getPlaybackStream(ratingKey, controller.signal)
-      .then((next) => {
-        if (controller.signal.aborted) return
+    const { signal } = controller
+
+    const load = async (): Promise<{ next: PlaybackStream; preferred?: SubtitleOption }> => {
+      if (request) return { next: await source.getPlaybackStream(ratingKey, signal, request) }
+      const next = await source.getPlaybackStream(ratingKey, signal)
+      const preferred = defaultSubtitle(next.subtitles)
+      if (!preferred || !needsBurnIn(preferred, next.directPlayable, false)) return { next, preferred }
+      try {
+        const burned = await source.getPlaybackStream(ratingKey, signal, { burnSubtitleId: preferred.plexStreamId })
+        return { next: burned, preferred }
+      } catch (err) {
+        if (signal.aborted) throw err
+        return { next } // Playing without subtitles beats not playing.
+      }
+    }
+
+    load()
+      .then(({ next, preferred }) => {
+        if (signal.aborted) return
         setStream(next)
         setDurationMs(next.durationMs)
         setPositionMs(next.startOffsetMs)
+        if (!request) setSubtitleId(preferred?.id ?? null)
       })
       .catch((err: unknown) => {
-        if (controller.signal.aborted || isAbortError(err)) return
+        if (signal.aborted || isAbortError(err)) return
         setLoadError(err instanceof Error ? err.message : 'Could not start playback.')
       })
     return () => controller.abort()
-  }, [ratingKey, source])
+  }, [ratingKey, request, source])
 
   useEffect(() => {
-    hideTimer.current = setTimeout(() => {
-      if (!pausedRef.current) setOsdVisible(false)
-    }, CONTROLS_HIDE_MS)
+    if (!stream) return
+    return () => source.releaseStream(stream)
+  }, [source, stream])
+
+  useEffect(() => {
+    scheduleHide()
     return () => {
       if (hideTimer.current) clearTimeout(hideTimer.current)
     }
-  }, [])
+  }, [scheduleHide])
 
   useEffect(() => {
     reportTimer.current = setInterval(() => {
@@ -136,7 +204,12 @@ export default function PlayerScreen() {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (osdVisibleRef.current) {
+      if (pickerOpenRef.current) {
+        setPickerOpen(false)
+        pokeControls()
+        return true
+      }
+      if (osdShowingRef.current) {
         setOsdVisible(false)
         return true
       }
@@ -144,7 +217,7 @@ export default function PlayerScreen() {
       return true
     })
     return () => sub.remove()
-  }, [exitPlayback])
+  }, [exitPlayback, pokeControls])
 
   const onTVEvent = useCallback(
     (event: HWEvent) => {
@@ -172,8 +245,8 @@ export default function PlayerScreen() {
         return
       }
       if (type === 'up' || type === 'down' || type === 'left' || type === 'right' || type === 'select') {
-        if (!osdVisibleRef.current) {
-          pokeControls()
+        if (!osdShowingRef.current) {
+          wakeControls()
           return
         }
         pokeControls()
@@ -181,9 +254,76 @@ export default function PlayerScreen() {
         if (scrubbingRef.current && type === 'right') seekTo(positionRef.current + SCRUB_STEP_MS)
       }
     },
-    [exitPlayback, pokeControls, report, seekTo, togglePlay],
+    [exitPlayback, pokeControls, report, seekTo, togglePlay, wakeControls],
   )
   useTVEventHandler(onTVEvent)
+
+  const directPlay = Boolean(stream?.directPlayable) && stream?.burnedSubtitleId === undefined
+  const subtitleOptions = useMemo(
+    () => mergeNativeTracks(stream?.subtitles ?? [], nativeTracks ?? [], directPlay),
+    [directPlay, nativeTracks, stream],
+  )
+
+  const selection = subtitleSelection(
+    subtitleOptions.find((option) => option.id === subtitleId),
+    stream?.burnedSubtitleId,
+  )
+  const selectionValue = 'value' in selection ? selection.value : undefined
+  // Both objects must keep their identity between progress ticks: the native player
+  // reapplies a changed track selection, and reloads when sideloaded tracks are re-sent.
+  const selectedTextTrack = useMemo(
+    () => ({ type: selection.type as SelectedTrackType, value: selectionValue }),
+    [selection.type, selectionValue],
+  )
+  const videoSource = useMemo(() => {
+    if (!stream) return undefined
+    const textTracks = stream.subtitles.flatMap((option) =>
+      option.sidecar
+        ? [
+            {
+              title: `${SIDECAR_PREFIX}${option.plexStreamId}`,
+              language: (option.languageCode || 'und') as ISO639_1,
+              type: option.sidecar.mimeType as TextTrackType,
+              uri: option.sidecar.uri,
+            },
+          ]
+        : [],
+    )
+    return {
+      uri: stream.url,
+      headers: stream.headers,
+      type: stream.url.includes('.m3u8') ? 'm3u8' : undefined,
+      startPosition: stream.startOffsetMs,
+      textTracks: textTracks.length ? textTracks : undefined,
+    }
+  }, [stream])
+
+  const burnsIn = (option: SubtitleOption) =>
+    stream !== null && needsBurnIn(option, stream.directPlayable, directPlay && nativeTracks !== null)
+
+  const chooseSubtitle = (option: SubtitleOption | null) => {
+    choseSubtitleRef.current = true
+    setPickerOpen(false)
+    setSubtitleId(option?.id ?? null)
+    const burnSubtitleId = option && burnsIn(option) ? option.plexStreamId : undefined
+    if (burnSubtitleId === stream?.burnedSubtitleId) {
+      pokeControls()
+      return
+    }
+    setStream(null)
+    setNativeTracks(null)
+    setBuffering(true)
+    setRequest({ burnSubtitleId, startOffsetMs: positionRef.current })
+    pokeControls()
+  }
+
+  const receiveTracks = (tracks: NativeTextTrack[]) => {
+    setNativeTracks(tracks)
+    // Without server metadata (Demo Mode), the default has to come from the player's own list.
+    if (choseSubtitleRef.current || stream?.subtitles.length) return
+    const preferred = defaultSubtitle(mergeNativeTracks([], tracks, true))
+    if (preferred) setSubtitleId(preferred.id)
+  }
 
   if (loadError || playerError) {
     return (
@@ -194,26 +334,20 @@ export default function PlayerScreen() {
     )
   }
 
-  if (!stream) {
+  if (!stream || !videoSource) {
     return (
       <View style={[styles.screen, styles.centered]}>
-        <ActivityIndicator size="large" color={colors.goldBright} />
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     )
   }
-
-  const isHls = stream.url.includes('.m3u8')
 
   return (
     <View style={styles.screen}>
       <Video
         ref={videoRef}
-        source={{
-          uri: stream.url,
-          headers: stream.headers,
-          type: isHls ? 'm3u8' : undefined,
-          startPosition: stream.startOffsetMs,
-        }}
+        source={videoSource}
+        selectedTextTrack={selectedTextTrack}
         style={StyleSheet.absoluteFill}
         resizeMode="contain"
         paused={paused}
@@ -226,8 +360,10 @@ export default function PlayerScreen() {
           const loadedDuration = data.duration > 0 ? Math.round(data.duration * 1000) : stream.durationMs
           setDurationMs(loadedDuration)
           setBuffering(false)
+          receiveTracks(data.textTracks ?? [])
           if (stream.startOffsetMs > 0) videoRef.current?.seek(stream.startOffsetMs / 1000)
         }}
+        onTextTracks={(data) => receiveTracks(data.textTracks)}
         onProgress={(data: OnProgressData) => {
           setPositionMs(Math.round(data.currentTime * 1000))
         }}
@@ -245,11 +381,11 @@ export default function PlayerScreen() {
 
       {buffering ? (
         <View style={styles.buffering} pointerEvents="none">
-          <ActivityIndicator size="large" color={colors.goldBright} />
+          <ActivityIndicator size="large" color={colors.accent} />
         </View>
       ) : null}
 
-      {osdVisible ? (
+      {osdShowing ? (
         <PlayerOsd
           title={stream.title}
           subtitle={stream.subtitle}
@@ -261,37 +397,53 @@ export default function PlayerScreen() {
           onRewind={() => seekTo(positionRef.current - REWIND_MS)}
           onForward={() => seekTo(positionRef.current + FORWARD_MS)}
           onRestart={() => seekTo(0)}
+          onSubtitles={() => setPickerOpen(true)}
           onBack={exitPlayback}
           onScrubFocus={() => setScrubbing(true)}
           onScrubBlur={() => setScrubbing(false)}
         />
       ) : (
-        <Pressable style={StyleSheet.absoluteFill} onPress={pokeControls} hasTVPreferredFocus />
+        <Pressable style={StyleSheet.absoluteFill} onPress={wakeControls} hasTVPreferredFocus />
       )}
+
+      {pickerOpen ? (
+        <SubtitlePicker
+          options={subtitleOptions}
+          selectedId={subtitleId}
+          burnsIn={burnsIn}
+          onSelect={chooseSubtitle}
+          onClose={() => {
+            setPickerOpen(false)
+            pokeControls()
+          }}
+        />
+      ) : null}
     </View>
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#000',
-  },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.lg,
-    backgroundColor: colors.canvas,
-  },
-  error: {
-    color: colors.textMuted,
-    fontSize: fontSize.md,
-    textAlign: 'center',
-    paddingHorizontal: spacing.xxl,
-  },
-  buffering: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.video,
+    },
+    centered: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.lg,
+      backgroundColor: colors.canvas,
+    },
+    error: {
+      color: colors.textMuted,
+      fontSize: fontSize.md,
+      textAlign: 'center',
+      paddingHorizontal: spacing.xxl,
+    },
+    buffering: {
+      ...StyleSheet.absoluteFill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  }),
+)

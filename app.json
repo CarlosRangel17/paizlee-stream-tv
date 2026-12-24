@@ -7,15 +7,15 @@
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0c0a12",
-    "icon": "./assets/images/icon-760x760.png",
+    "icon": "./assets/images/icon.png",
     "plugins": [
       [
         "@react-native-tvos/config-tv",
         {
           "isTV": true,
           "androidTVRequired": true,
-          "androidTVBanner": "./assets/images/tv-banner-320x180.png",
-          "androidTVIcon": "./assets/images/icon-760x760.png",
+          "androidTVBanner": "./assets/images/tv-banner.png",
+          "androidTVIcon": "./assets/images/icon.png",
           "appleTVImages": {
             "icon": "./assets/images/icon-1280x768.png",
             "iconSmall": "./assets/images/icon-400x240.png",
@@ -41,9 +41,9 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/icon-1920x720.png",
+          "image": "./assets/images/adaptive-icon-foreground.png",
           "backgroundColor": "#0c0a12",
-          "imageWidth": 480,
+          "imageWidth": 240,
           "resizeMode": "contain"
         }
       ],
@@ -59,10 +59,22 @@
     ],
     "android": {
       "package": "com.paizleestream.tv",
-      "versionCode": 1
+      "versionCode": 1,
+      "permissions": [],
+      "icon": "./assets/images/icon.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon-foreground.png",
+        "backgroundColor": "#0c0a12"
+      }
     },
     "ios": {
       "bundleIdentifier": "com.paizleestream.tv"
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "219649aa-9f8a-40d4-92e6-0b36ce06b14d"
+      }
     }
   }
 }

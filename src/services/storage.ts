@@ -6,7 +6,11 @@ export const STORAGE_KEYS = {
   recentSearches: 'paizlee.recentSearches.v1',
   profiles: 'paizlee.profiles.v1',
   activeProfile: 'paizlee.activeProfile.v1',
+  theme: 'paizlee.theme.v1',
 } as const
+
+/** Curated shelves are stored per server and per library kind. */
+export const shelvesKey = (serverId: string, kind: string) => `paizlee.shelves.v1.${serverId}.${kind}`
 
 export const demoProgressKey = (profileId: string) => `paizlee.demoProgress.v1.${profileId}`
 

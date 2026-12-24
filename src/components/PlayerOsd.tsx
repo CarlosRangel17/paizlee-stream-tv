@@ -1,9 +1,10 @@
-import type { ComponentProps } from 'react'
-import { StyleSheet, Text, TVFocusGuideView, View } from 'react-native'
+import { useEffect, useRef, type ComponentProps, type Ref } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { FocusableCard } from '@/components/FocusableCard'
+import { TVFocusGuide } from '@/components/TVFocusGuide'
 import { formatClock } from '@/lib/library'
-import { colors, focus, fontSize, radii, spacing } from '@/theme'
+import { fontSize, radii, spacing, themedStyles, useColors } from '@/theme'
 
 interface PlayerOsdProps {
   title: string
@@ -16,6 +17,7 @@ interface PlayerOsdProps {
   onRewind: () => void
   onForward: () => void
   onRestart: () => void
+  onSubtitles: () => void
   onBack: () => void
   onScrubFocus: () => void
   onScrubBlur: () => void
@@ -32,12 +34,24 @@ export function PlayerOsd({
   onRewind,
   onForward,
   onRestart,
+  onSubtitles,
   onBack,
   onScrubFocus,
   onScrubBlur,
 }: PlayerOsdProps) {
+  const styles = useStyles()
+  const playRef = useRef<View>(null)
   const progress = durationMs > 0 ? Math.min(1, Math.max(0, positionMs / durationMs)) : 0
   const remainingMs = Math.max(0, durationMs - positionMs)
+
+  // Every wake lands on Play/Pause, even though the view that had focus is only now going away.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const node = playRef.current as (View & { requestTVFocus?: () => void }) | null
+      node?.requestTVFocus?.()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
 
   return (
     <View style={styles.wrap} pointerEvents="box-none">
@@ -71,9 +85,10 @@ export function PlayerOsd({
         </FocusableCard>
         <Text style={styles.scrubHint}>{scrubbing ? 'Left / Right to scrub' : 'Focus the bar to scrub'}</Text>
 
-        <TVFocusGuideView autoFocus style={styles.controls}>
+        <TVFocusGuide autoFocus style={styles.controls}>
           <OsdButton icon="play-back" label="−15s" onPress={onRewind} />
           <OsdButton
+            ref={playRef}
             icon={paused ? 'play' : 'pause'}
             label={paused ? 'Play' : 'Pause'}
             onPress={onTogglePlay}
@@ -81,9 +96,10 @@ export function PlayerOsd({
             preferred
           />
           <OsdButton icon="play-forward" label="+30s" onPress={onForward} />
+          <OsdButton icon="logo-closed-captioning" label="Subtitles" onPress={onSubtitles} />
           <OsdButton icon="refresh" label="Restart" onPress={onRestart} />
           <OsdButton icon="arrow-back" label="Back" onPress={onBack} />
-        </TVFocusGuideView>
+        </TVFocusGuide>
       </View>
     </View>
   )
@@ -95,15 +111,20 @@ function OsdButton({
   onPress,
   primary,
   preferred,
+  ref,
 }: {
   icon: ComponentProps<typeof Ionicons>['name']
   label: string
   onPress: () => void
   primary?: boolean
   preferred?: boolean
+  ref?: Ref<View>
 }) {
+  const styles = useStyles()
+  const colors = useColors()
   return (
     <FocusableCard
+      ref={ref}
       onPress={onPress}
       hasTVPreferredFocus={preferred}
       accessibilityLabel={label}
@@ -112,7 +133,11 @@ function OsdButton({
     >
       {({ focused }) => (
         <View style={styles.buttonInner}>
-          <Ionicons name={icon} size={primary ? 28 : 22} color={primary ? colors.canvas : focused ? colors.goldBright : colors.text} />
+          <Ionicons
+            name={icon}
+            size={primary ? 28 : 22}
+            color={primary ? colors.onAccent : focused ? colors.accent : colors.text}
+          />
           <Text style={[styles.buttonLabel, primary && styles.buttonLabelPrimary]}>{label}</Text>
         </View>
       )}
@@ -120,92 +145,94 @@ function OsdButton({
   )
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    ...StyleSheet.absoluteFill,
-    justifyContent: 'space-between',
-    backgroundColor: 'rgba(12, 10, 18, 0.42)',
-    paddingHorizontal: spacing.xxxl,
-    paddingVertical: spacing.xxl,
-  },
-  header: {
-    gap: spacing.xs,
-  },
-  title: {
-    color: colors.text,
-    fontSize: fontSize.xxl,
-    fontWeight: '800',
-  },
-  subtitle: {
-    color: colors.goldBright,
-    fontSize: fontSize.md,
-    fontWeight: '600',
-  },
-  bottom: {
-    gap: spacing.md,
-  },
-  times: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  time: {
-    color: colors.text,
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  scrubSurface: {
-    backgroundColor: colors.card,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  scrubSurfaceActive: {
-    borderColor: focus.ringColor,
-  },
-  track: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.border,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: '100%',
-    backgroundColor: colors.goldBright,
-  },
-  scrubHint: {
-    color: colors.textDim,
-    fontSize: fontSize.xs,
-  },
-  controls: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: spacing.lg,
-    marginTop: spacing.sm,
-  },
-  button: {
-    minWidth: 108,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  buttonPrimary: {
-    backgroundColor: colors.gold,
-    borderColor: colors.gold,
-    minWidth: 132,
-  },
-  buttonInner: {
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  buttonLabel: {
-    color: colors.text,
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  buttonLabelPrimary: {
-    color: colors.canvas,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    wrap: {
+      ...StyleSheet.absoluteFill,
+      justifyContent: 'space-between',
+      backgroundColor: colors.osdScrim,
+      paddingHorizontal: spacing.xxxl,
+      paddingVertical: spacing.xxl,
+    },
+    header: {
+      gap: spacing.xs,
+    },
+    title: {
+      color: colors.text,
+      fontSize: fontSize.xxl,
+      fontWeight: '800',
+    },
+    subtitle: {
+      color: colors.accent,
+      fontSize: fontSize.md,
+      fontWeight: '600',
+    },
+    bottom: {
+      gap: spacing.md,
+    },
+    times: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    time: {
+      color: colors.text,
+      fontSize: fontSize.sm,
+      fontWeight: '700',
+    },
+    scrubSurface: {
+      backgroundColor: colors.surface,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    scrubSurfaceActive: {
+      borderColor: colors.accent,
+    },
+    track: {
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: colors.border,
+      overflow: 'hidden',
+    },
+    fill: {
+      height: '100%',
+      backgroundColor: colors.progress,
+    },
+    scrubHint: {
+      color: colors.textDim,
+      fontSize: fontSize.xs,
+    },
+    controls: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: spacing.md,
+      marginTop: spacing.sm,
+    },
+    button: {
+      minWidth: 104,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    buttonPrimary: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+      minWidth: 128,
+    },
+    buttonInner: {
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    buttonLabel: {
+      color: colors.text,
+      fontSize: fontSize.sm,
+      fontWeight: '700',
+    },
+    buttonLabelPrimary: {
+      color: colors.onAccent,
+    },
+  }),
+)

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TVFocusGuideView, View } from 'react-native'
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -7,6 +7,7 @@ import { FilterPills } from '@/components/FilterPills'
 import { FocusableCard } from '@/components/FocusableCard'
 import { ProgressBar } from '@/components/ProgressBar'
 import { TVButton } from '@/components/TVButton'
+import { TVFocusGuide } from '@/components/TVFocusGuide'
 import { isAbortError } from '@/config/plex'
 import { useMediaSource } from '@/context/SessionContext'
 import {
@@ -16,7 +17,7 @@ import {
   formatResolution,
   tagsOf,
 } from '@/lib/library'
-import { colors, fontSize, layout, radii, spacing } from '@/theme'
+import { fontSize, layout, radii, spacing, themedStyles, useColors, withAlpha } from '@/theme'
 import { progressOf } from '@/types/app'
 import type { Metadatum } from '@/types/plex'
 
@@ -31,6 +32,8 @@ function paramOf(value: string | string[] | undefined): string {
 }
 
 export default function DetailScreen() {
+  const styles = useStyles()
+  const colors = useColors()
   const params = useLocalSearchParams<{ ratingKey: string | string[] }>()
   const ratingKey = paramOf(params.ratingKey)
   const source = useMediaSource()
@@ -61,7 +64,7 @@ export default function DetailScreen() {
     return (
       <View style={[styles.screen, styles.centered]}>
         {!state ? (
-          <ActivityIndicator size="large" color={colors.goldBright} />
+          <ActivityIndicator size="large" color={colors.accent} />
         ) : (
           <>
             <Text style={styles.error}>{state.message}</Text>
@@ -76,6 +79,8 @@ export default function DetailScreen() {
 }
 
 function DetailBody({ item }: { item: Metadatum }) {
+  const styles = useStyles()
+  const colors = useColors()
   const source = useMediaSource()
   const isEpisode = item.type === 'episode'
   const isShow = item.type === 'show'
@@ -178,9 +183,12 @@ function DetailBody({ item }: { item: Metadatum }) {
         contentFit="cover"
         cachePolicy="memory-disk"
       />
-      <LinearGradient colors={['rgba(12,10,18,0.35)', 'rgba(12,10,18,0.82)', colors.canvas]} style={StyleSheet.absoluteFill} />
       <LinearGradient
-        colors={[colors.canvas, 'rgba(12,10,18,0.72)', 'transparent']}
+        colors={[withAlpha(colors.canvas, 0.35), withAlpha(colors.canvas, 0.82), colors.canvas]}
+        style={StyleSheet.absoluteFill}
+      />
+      <LinearGradient
+        colors={[colors.canvas, withAlpha(colors.canvas, 0.72), withAlpha(colors.canvas, 0)]}
         start={{ x: 0, y: 0.5 }}
         end={{ x: 1, y: 0.5 }}
         style={StyleSheet.absoluteFill}
@@ -223,7 +231,7 @@ function DetailBody({ item }: { item: Metadatum }) {
               </View>
             ) : null}
 
-            <TVFocusGuideView autoFocus style={styles.actions}>
+            <TVFocusGuide autoFocus style={styles.actions}>
               <TVButton
                 label={progress !== undefined ? 'Resume' : 'Play'}
                 icon="play"
@@ -233,7 +241,7 @@ function DetailBody({ item }: { item: Metadatum }) {
                 onPress={playTitle}
               />
               <TVButton label="Back" icon="arrow-back" onPress={() => router.back()} />
-            </TVFocusGuideView>
+            </TVFocusGuide>
           </View>
         </View>
 
@@ -262,6 +270,7 @@ function DetailBody({ item }: { item: Metadatum }) {
 }
 
 function CreditRow({ label, names, onSelect }: { label: string; names: string[]; onSelect: (name: string) => void }) {
+  const styles = useStyles()
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{label}</Text>
@@ -275,6 +284,7 @@ function CreditRow({ label, names, onSelect }: { label: string; names: string[];
 }
 
 function EpisodeRow({ episode, onPress }: { episode: Metadatum; onPress: () => void }) {
+  const styles = useStyles()
   const source = useMediaSource()
   const thumb = episode.thumb ?? episode.grandparentThumb
   return (
@@ -308,165 +318,167 @@ function EpisodeRow({ episode, onPress }: { episode: Metadatum; onPress: () => v
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  centered: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.lg,
-  },
-  content: {
-    paddingBottom: spacing.xxxl,
-    paddingTop: spacing.xxl,
-  },
-  hero: {
-    flexDirection: 'row',
-    gap: spacing.xxl,
-    paddingHorizontal: layout.screenPadding,
-  },
-  posterFrame: {
-    width: 200,
-    aspectRatio: 2 / 3,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  info: {
-    flex: 1,
-    maxWidth: 640,
-  },
-  eyebrow: {
-    color: colors.goldBright,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    letterSpacing: 2,
-    marginBottom: spacing.xs,
-  },
-  title: {
-    color: colors.text,
-    fontSize: fontSize.xxl,
-    fontWeight: '800',
-  },
-  meta: {
-    marginTop: spacing.sm,
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-  },
-  genres: {
-    marginTop: spacing.xs,
-    color: colors.textDim,
-    fontSize: fontSize.sm,
-  },
-  badges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  badge: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    borderRadius: radii.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  badgeText: {
-    color: colors.goldBright,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-  },
-  tagline: {
-    marginTop: spacing.md,
-    color: colors.goldBright,
-    fontSize: fontSize.md,
-    fontStyle: 'italic',
-  },
-  summary: {
-    marginTop: spacing.md,
-    color: colors.text,
-    fontSize: fontSize.md,
-    lineHeight: 22,
-  },
-  progressRow: {
-    marginTop: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  progressBar: {
-    width: 200,
-  },
-  progressText: {
-    color: colors.textMuted,
-    fontSize: fontSize.xs,
-  },
-  actions: {
-    marginTop: spacing.xl,
-    flexDirection: 'row',
-    gap: spacing.lg,
-  },
-  section: {
-    marginTop: spacing.xl,
-  },
-  sectionTitle: {
-    marginLeft: layout.screenPadding,
-    marginBottom: spacing.xs,
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-  },
-  episodeCard: {
-    marginHorizontal: layout.screenPadding,
-    marginBottom: spacing.md,
-  },
-  episodeSurface: {
-    backgroundColor: colors.card,
-  },
-  episodeRow: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-    padding: spacing.md,
-  },
-  episodeThumb: {
-    width: 160,
-    height: 90,
-    borderRadius: radii.sm,
-    overflow: 'hidden',
-    backgroundColor: colors.cardRaised,
-  },
-  episodeInfo: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  episodeKicker: {
-    color: colors.goldBright,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    letterSpacing: 1,
-  },
-  episodeTitle: {
-    marginTop: 2,
-    color: colors.text,
-    fontSize: fontSize.md,
-    fontWeight: '700',
-  },
-  episodeSummary: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-    lineHeight: 18,
-  },
-  error: {
-    color: colors.textMuted,
-    fontSize: fontSize.md,
-    marginHorizontal: layout.screenPadding,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    centered: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.lg,
+    },
+    content: {
+      paddingBottom: spacing.xxxl,
+      paddingTop: spacing.xxl,
+    },
+    hero: {
+      flexDirection: 'row',
+      gap: spacing.xxl,
+      paddingHorizontal: layout.screenPadding,
+    },
+    posterFrame: {
+      width: 200,
+      aspectRatio: 2 / 3,
+      borderRadius: radii.md,
+      overflow: 'hidden',
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    info: {
+      flex: 1,
+      maxWidth: 640,
+    },
+    eyebrow: {
+      color: colors.accent,
+      fontSize: fontSize.xs,
+      fontWeight: '700',
+      letterSpacing: 2,
+      marginBottom: spacing.xs,
+    },
+    title: {
+      color: colors.text,
+      fontSize: fontSize.xxl,
+      fontWeight: '800',
+    },
+    meta: {
+      marginTop: spacing.sm,
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+      fontWeight: '600',
+    },
+    genres: {
+      marginTop: spacing.xs,
+      color: colors.textDim,
+      fontSize: fontSize.sm,
+    },
+    badges: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginTop: spacing.md,
+    },
+    badge: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      borderRadius: radii.sm,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 2,
+    },
+    badgeText: {
+      color: colors.accent,
+      fontSize: fontSize.xs,
+      fontWeight: '700',
+      letterSpacing: 0.6,
+    },
+    tagline: {
+      marginTop: spacing.md,
+      color: colors.accent,
+      fontSize: fontSize.md,
+      fontStyle: 'italic',
+    },
+    summary: {
+      marginTop: spacing.md,
+      color: colors.text,
+      fontSize: fontSize.md,
+      lineHeight: 22,
+    },
+    progressRow: {
+      marginTop: spacing.lg,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    progressBar: {
+      width: 200,
+    },
+    progressText: {
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+    },
+    actions: {
+      marginTop: spacing.xl,
+      flexDirection: 'row',
+      gap: spacing.lg,
+    },
+    section: {
+      marginTop: spacing.xl,
+    },
+    sectionTitle: {
+      marginLeft: layout.screenPadding,
+      marginBottom: spacing.xs,
+      color: colors.text,
+      fontSize: fontSize.lg,
+      fontWeight: '700',
+    },
+    episodeCard: {
+      marginHorizontal: layout.screenPadding,
+      marginBottom: spacing.md,
+    },
+    episodeSurface: {
+      backgroundColor: colors.surface,
+    },
+    episodeRow: {
+      flexDirection: 'row',
+      gap: spacing.lg,
+      padding: spacing.md,
+    },
+    episodeThumb: {
+      width: 160,
+      height: 90,
+      borderRadius: radii.sm,
+      overflow: 'hidden',
+      backgroundColor: colors.surfaceRaised,
+    },
+    episodeInfo: {
+      flex: 1,
+      justifyContent: 'center',
+    },
+    episodeKicker: {
+      color: colors.accent,
+      fontSize: fontSize.xs,
+      fontWeight: '700',
+      letterSpacing: 1,
+    },
+    episodeTitle: {
+      marginTop: 2,
+      color: colors.text,
+      fontSize: fontSize.md,
+      fontWeight: '700',
+    },
+    episodeSummary: {
+      marginTop: spacing.xs,
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+      lineHeight: 18,
+    },
+    error: {
+      color: colors.textMuted,
+      fontSize: fontSize.md,
+      marginHorizontal: layout.screenPadding,
+    },
+  }),
+)

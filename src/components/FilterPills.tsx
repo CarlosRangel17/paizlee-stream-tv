@@ -1,6 +1,7 @@
-import { ScrollView, StyleSheet, Text, TVFocusGuideView } from 'react-native'
+import { ScrollView, StyleSheet, Text } from 'react-native'
 import { FocusableCard } from '@/components/FocusableCard'
-import { colors, fontSize, layout, radii, spacing } from '@/theme'
+import { TVFocusGuide } from '@/components/TVFocusGuide'
+import { fontSize, layout, radii, spacing, themedStyles } from '@/theme'
 import type { CatalogPill } from '@/lib/library'
 
 interface FilterPillsProps {
@@ -8,15 +9,18 @@ interface FilterPillsProps {
   value: string
   onChange: (id: string) => void
   preferFirst?: boolean
+  /** Tighter vertical padding for the dense library screens. */
+  compact?: boolean
 }
 
-export function FilterPills({ pills, value, onChange, preferFirst }: FilterPillsProps) {
+export function FilterPills({ pills, value, onChange, preferFirst, compact }: FilterPillsProps) {
+  const styles = useStyles()
   return (
-    <TVFocusGuideView autoFocus style={styles.guide}>
+    <TVFocusGuide autoFocus style={styles.guide}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.row}
+        contentContainerStyle={[styles.row, compact && styles.rowCompact]}
         style={styles.scroll}
       >
         {pills.map((pill, index) => {
@@ -28,7 +32,7 @@ export function FilterPills({ pills, value, onChange, preferFirst }: FilterPills
               hasTVPreferredFocus={preferFirst && index === 0}
               accessibilityLabel={pill.label}
               radius={radii.pill}
-              contentStyle={[styles.pill, selected && styles.pillSelected]}
+              contentStyle={[styles.pill, compact && styles.pillCompact, selected && styles.pillSelected]}
             >
               {({ focused }) => (
                 <Text style={[styles.label, selected && styles.labelSelected, focused && styles.labelFocused]}>{pill.label}</Text>
@@ -37,43 +41,53 @@ export function FilterPills({ pills, value, onChange, preferFirst }: FilterPills
           )
         })}
       </ScrollView>
-    </TVFocusGuideView>
+    </TVFocusGuide>
   )
 }
 
-const styles = StyleSheet.create({
-  guide: {
-    flexGrow: 0,
-  },
-  scroll: {
-    flexGrow: 0,
-  },
-  row: {
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: spacing.sm,
-    gap: spacing.sm,
-    alignItems: 'center',
-  },
-  pill: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  pillSelected: {
-    backgroundColor: colors.cardRaised,
-    borderColor: colors.plum,
-  },
-  label: {
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  labelSelected: {
-    color: colors.text,
-  },
-  labelFocused: {
-    color: colors.goldBright,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    guide: {
+      flexGrow: 0,
+    },
+    scroll: {
+      flexGrow: 0,
+    },
+    row: {
+      paddingHorizontal: layout.screenPadding,
+      paddingVertical: spacing.sm,
+      gap: spacing.sm,
+      alignItems: 'center',
+    },
+    rowCompact: {
+      paddingLeft: spacing.xl,
+      paddingRight: spacing.sm,
+      paddingVertical: spacing.xs,
+    },
+    pillCompact: {
+      paddingVertical: 6,
+    },
+    pill: {
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.sm,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    pillSelected: {
+      backgroundColor: colors.surfaceRaised,
+      borderColor: colors.secondary,
+    },
+    label: {
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+      fontWeight: '700',
+    },
+    labelSelected: {
+      color: colors.text,
+    },
+    labelFocused: {
+      color: colors.accent,
+    },
+  }),
+)

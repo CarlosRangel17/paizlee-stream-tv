@@ -1,21 +1,8 @@
-// Midnight Amethyst design tokens.
+// Theme-independent design tokens. Colors live in `themes.ts` and are read through `ThemeContext`.
 // Sizes are in dp: a 1080p Android TV (e.g. NVIDIA SHIELD) lays out at roughly 960x540 dp.
 
-export const colors = {
-  canvas: '#0c0a12',
-  card: '#161224',
-  cardRaised: '#1d1830',
-  border: '#2e244d',
-  text: '#f8fafc',
-  textMuted: '#94a3b8',
-  textDim: '#64748b',
-  gold: '#f59e0b',
-  goldBright: '#fbbf24',
-  plum: '#a855f7',
-  success: '#34d399',
-  danger: '#f43f5e',
-  overlay: 'rgba(12, 10, 18, 0.82)',
-} as const
+export * from '@/theme/themes'
+export * from '@/theme/ThemeContext'
 
 export const spacing = {
   xs: 4,
@@ -44,10 +31,10 @@ export const fontSize = {
   display: 56,
 } as const
 
+/** Focus geometry; the ring color is the active theme's `accent`. */
 export const focus = {
   scale: 1.05,
   ringWidth: 4,
-  ringColor: colors.goldBright,
 } as const
 
 export const layout = {
@@ -57,6 +44,8 @@ export const layout = {
   posterWidth: 136,
   posterHeight: 204,
   posterGap: spacing.lg,
-  /** 1080p Android TV catalogs use a 5-column poster grid. */
-  catalogColumns: 5,
+  catalogColumns: 6,
+  /** Rows that must be fully visible on the Movies / TV Shows screens. */
+  catalogRows: 2,
+  alphabetRailWidth: 32,
 } as const

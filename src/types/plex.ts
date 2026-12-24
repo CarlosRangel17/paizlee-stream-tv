@@ -149,6 +149,28 @@ export interface Part {
     videoProfile?: VideoProfile;
     audioProfile?: AudioProfile;
     hasThumbnail?: string;
+    /** Only present on single-item metadata requests, not section listings. */
+    Stream?:       PlexStream[];
+}
+
+export interface PlexStream {
+    id:                    number;
+    /** 1 video, 2 audio, 3 subtitle. */
+    streamType:            number;
+    codec?:                string;
+    index?:                number;
+    language?:             string;
+    languageCode?:         string;
+    languageTag?:          string;
+    title?:                string;
+    displayTitle?:         string;
+    extendedDisplayTitle?: string;
+    /** Only set for external (sidecar) files, e.g. "/library/streams/123". */
+    key?:                  string;
+    forced?:               boolean;
+    hearingImpaired?:      boolean;
+    selected?:             boolean;
+    default?:              boolean;
 }
 
 // Known values from the library scan, kept open-ended so new server values still type-check.

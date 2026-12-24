@@ -1,6 +1,6 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode, type Ref } from 'react'
 import { Animated, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, focus, radii } from '@/theme'
+import { focus, radii, themedStyles } from '@/theme'
 
 export interface FocusableCardProps {
   children: ReactNode | ((state: { focused: boolean }) => ReactNode)
@@ -14,10 +14,12 @@ export interface FocusableCardProps {
   contentStyle?: StyleProp<ViewStyle>
   radius?: number
   accessibilityLabel?: string
+  /** The focusable native view, for `requestTVFocus()` and focus-guide destinations. */
+  ref?: Ref<View>
 }
 
 /**
- * The 10-foot focus primitive: on D-pad focus it springs to 1.05x and shows a 4px gold ring.
+ * The 10-foot focus primitive: on D-pad focus it springs to 1.05x and shows a 4px accent ring.
  * The ring is always laid out (transparent when idle) so focus never shifts neighbouring items.
  */
 export function FocusableCard({
@@ -31,7 +33,9 @@ export function FocusableCard({
   contentStyle,
   radius = radii.md,
   accessibilityLabel,
+  ref,
 }: FocusableCardProps) {
+  const styles = useStyles()
   const [focused, setFocused] = useState(false)
   const [scale] = useState(() => new Animated.Value(1))
 
@@ -61,6 +65,7 @@ export function FocusableCard({
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       onFocus={handleFocus}
       onBlur={handleBlur}
@@ -86,30 +91,32 @@ export function FocusableCard({
   )
 }
 
-const styles = StyleSheet.create({
-  pressable: {
-    zIndex: 0,
-  },
-  raised: {
-    zIndex: 10,
-  },
-  ring: {
-    borderWidth: focus.ringWidth,
-    borderColor: 'transparent',
-  },
-  ringFocused: {
-    borderColor: focus.ringColor,
-    shadowColor: colors.gold,
-    shadowOpacity: 0.45,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 12,
-  },
-  surface: {
-    overflow: 'hidden',
-    backgroundColor: colors.card,
-  },
-  disabled: {
-    opacity: 0.4,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    pressable: {
+      zIndex: 0,
+    },
+    raised: {
+      zIndex: 10,
+    },
+    ring: {
+      borderWidth: focus.ringWidth,
+      borderColor: 'transparent',
+    },
+    ringFocused: {
+      borderColor: colors.accent,
+      shadowColor: colors.accent,
+      shadowOpacity: 0.45,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 0 },
+      elevation: 12,
+    },
+    surface: {
+      overflow: 'hidden',
+      backgroundColor: colors.surface,
+    },
+    disabled: {
+      opacity: 0.4,
+    },
+  }),
+)

@@ -1,6 +1,14 @@
 import { filterCatalog } from '@/config/curated'
 import { DEMO_EPISODES, DEMO_IMAGE_HEADERS, DEMO_MOVIES, DEMO_SHOWS } from '@/data/demoCatalog'
-import { byTitle, displayTitleOf, genresByCount, matchesSearch, normalizeForSearch, recentlyAdded } from '@/lib/library'
+import {
+  byTitle,
+  displayTitleOf,
+  genresByCount,
+  hasActor,
+  matchesSearch,
+  normalizeForSearch,
+  recentlyAdded,
+} from '@/lib/library'
 import { applyDemoProgress, loadDemoProgress, nextDemoProgress, saveDemoProgress } from '@/services/demoProgress'
 import type { MediaSource, PlaybackState, PlaybackStream } from '@/services/mediaSource'
 import type { LibraryKind } from '@/types/app'
@@ -84,7 +92,20 @@ export function createDemoSource(profileId: string): MediaSource {
 
   return {
     kind: 'demo',
+    id: 'demo',
     label: 'Demo Library',
+
+    async listCollections() {
+      return []
+    },
+
+    async getCollectionItems() {
+      return []
+    },
+
+    async getActorItems(kind, name) {
+      return overlay(BY_KIND[kind].filter((m) => hasActor(m, name)))
+    },
 
     async getContinueWatching() {
       const progress = await loadDemoProgress(profileId)
@@ -153,8 +174,12 @@ export function createDemoSource(profileId: string): MediaSource {
         durationMs: item.duration ?? item.Media?.[0]?.duration ?? 0,
         headers: DEMO_IMAGE_HEADERS,
         ratingKey: item.ratingKey,
+        subtitles: [],
+        directPlayable: true,
       } satisfies PlaybackStream
     },
+
+    releaseStream() {},
 
     async reportProgress(ratingKey: string, state: PlaybackState, timeMs: number, durationMs: number) {
       const playable = findPlayable(ratingKey)

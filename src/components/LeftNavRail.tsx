@@ -1,9 +1,11 @@
 import { useEffect, useState, type ComponentProps } from 'react'
-import { Animated, Pressable, StyleSheet, Text, TVFocusGuideView, View } from 'react-native'
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { router, usePathname, type Href } from 'expo-router'
+import { BrandLogo } from '@/components/BrandLogo'
+import { TVFocusGuide } from '@/components/TVFocusGuide'
 import { useSession } from '@/context/SessionContext'
-import { colors, focus, fontSize, layout, radii, spacing } from '@/theme'
+import { focus, fontSize, layout, radii, spacing, themedStyles, useColors } from '@/theme'
 
 type IconName = ComponentProps<typeof Ionicons>['name']
 
@@ -27,6 +29,7 @@ const NAV_NODES: NavNode[] = [
  * into the content. It overlays the content while expanded so rows never reflow.
  */
 export function LeftNavRail() {
+  const styles = useStyles()
   const pathname = usePathname()
   const [expanded, setExpanded] = useState(false)
   const [width] = useState(() => new Animated.Value(layout.railCollapsed))
@@ -43,7 +46,7 @@ export function LeftNavRail() {
     <View style={styles.slot}>
       <Animated.View style={[styles.panel, { width }, expanded && styles.panelExpanded]}>
         <Brand expanded={expanded} />
-        <TVFocusGuideView
+        <TVFocusGuide
           autoFocus
           trapFocusUp
           trapFocusDown
@@ -60,7 +63,7 @@ export function LeftNavRail() {
               active={node.path === '/' ? pathname === '/' : pathname.startsWith(node.path)}
             />
           ))}
-        </TVFocusGuideView>
+        </TVFocusGuide>
         <ProfileBadge expanded={expanded} />
         <ConnectionBadge expanded={expanded} />
       </Animated.View>
@@ -69,8 +72,10 @@ export function LeftNavRail() {
 }
 
 function RailItem({ node, expanded, active }: { node: NavNode; expanded: boolean; active: boolean }) {
+  const styles = useStyles()
+  const colors = useColors()
   const [focused, setFocused] = useState(false)
-  const tint = focused ? colors.goldBright : active ? colors.text : colors.textMuted
+  const tint = focused ? colors.accent : active ? colors.text : colors.textMuted
 
   return (
     <Pressable
@@ -95,21 +100,18 @@ function RailItem({ node, expanded, active }: { node: NavNode; expanded: boolean
   )
 }
 
+/** Fixed height in both states so the nav items never jump when the rail expands. */
 function Brand({ expanded }: { expanded: boolean }) {
+  const styles = useStyles()
   return (
     <View style={styles.brand}>
-      {expanded ? (
-        <Text style={styles.brandText} numberOfLines={1}>
-          <Text style={styles.brandAccent}>PAIZLEE</Text> STREAM
-        </Text>
-      ) : (
-        <Text style={[styles.brandText, styles.brandAccent]}>P</Text>
-      )}
+      <BrandLogo variant={expanded ? 'lockup' : 'icon'} size={expanded ? 112 : 48} />
     </View>
   )
 }
 
 function ProfileBadge({ expanded }: { expanded: boolean }) {
+  const styles = useStyles()
   const { activeProfile } = useSession()
   return (
     <View style={styles.profileBadge}>
@@ -126,13 +128,15 @@ function ProfileBadge({ expanded }: { expanded: boolean }) {
 }
 
 function ConnectionBadge({ expanded }: { expanded: boolean }) {
+  const styles = useStyles()
+  const colors = useColors()
   const { session, server } = useSession()
   const badge =
     session?.mode === 'demo'
-      ? { color: colors.plum, label: 'Demo Mode' }
+      ? { color: colors.secondary, label: 'Demo Mode' }
       : server?.isLocal
         ? { color: colors.success, label: 'LAN' }
-        : { color: colors.gold, label: 'Remote' }
+        : { color: colors.accent, label: 'Remote' }
 
   return (
     <View style={styles.badge}>
@@ -147,115 +151,108 @@ function ConnectionBadge({ expanded }: { expanded: boolean }) {
   )
 }
 
-const styles = StyleSheet.create({
-  slot: {
-    width: layout.railCollapsed,
-    zIndex: 100,
-  },
-  panel: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    paddingVertical: spacing.xl,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: colors.canvas,
-    borderRightWidth: 1,
-    borderRightColor: colors.border,
-  },
-  panelExpanded: {
-    backgroundColor: colors.card,
-    shadowColor: '#000',
-    shadowOpacity: 0.6,
-    shadowRadius: 24,
-    elevation: 24,
-  },
-  brand: {
-    height: 40,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.xl,
-  },
-  brandText: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  brandAccent: {
-    color: colors.goldBright,
-  },
-  nav: {
-    flex: 1,
-    gap: spacing.sm,
-  },
-  item: {
-    height: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: focus.ringWidth,
-    borderColor: 'transparent',
-  },
-  itemActive: {
-    backgroundColor: colors.cardRaised,
-  },
-  itemFocused: {
-    borderColor: focus.ringColor,
-    backgroundColor: colors.cardRaised,
-  },
-  activeBar: {
-    position: 'absolute',
-    left: -spacing.sm,
-    top: 10,
-    bottom: 10,
-    width: 3,
-    borderRadius: 2,
-    backgroundColor: colors.goldBright,
-  },
-  label: {
-    flex: 1,
-    fontSize: fontSize.md,
-    fontWeight: '600',
-  },
-  profileBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.md,
-    height: 28,
-  },
-  profileDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileLetter: {
-    color: colors.canvas,
-    fontSize: fontSize.xs,
-    fontWeight: '800',
-  },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    height: 24,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  badgeText: {
-    flex: 1,
-    color: colors.textMuted,
-    fontSize: fontSize.xs,
-    fontWeight: '600',
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    slot: {
+      width: layout.railCollapsed,
+      zIndex: 100,
+    },
+    panel: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      left: 0,
+      paddingVertical: spacing.lg,
+      paddingHorizontal: spacing.sm,
+      backgroundColor: colors.surface,
+      borderRightWidth: 1,
+      borderRightColor: colors.border,
+    },
+    panelExpanded: {
+      shadowColor: colors.shadow,
+      shadowOpacity: 0.6,
+      shadowRadius: 24,
+      elevation: 24,
+    },
+    brand: {
+      height: 112,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: spacing.sm,
+    },
+    nav: {
+      flex: 1,
+      gap: spacing.sm,
+    },
+    item: {
+      height: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: focus.ringWidth,
+      borderColor: 'transparent',
+    },
+    itemActive: {
+      backgroundColor: colors.surfaceRaised,
+    },
+    itemFocused: {
+      borderColor: colors.accent,
+      backgroundColor: colors.surfaceRaised,
+      transform: [{ scale: focus.scale }],
+    },
+    activeBar: {
+      position: 'absolute',
+      left: -spacing.sm,
+      top: 10,
+      bottom: 10,
+      width: 3,
+      borderRadius: 2,
+      backgroundColor: colors.accent,
+    },
+    label: {
+      flex: 1,
+      fontSize: fontSize.md,
+      fontWeight: '600',
+    },
+    profileBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.md,
+      height: 28,
+    },
+    profileDot: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    profileLetter: {
+      color: colors.canvas,
+      fontSize: fontSize.xs,
+      fontWeight: '800',
+    },
+    badge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      height: 24,
+    },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+    },
+    badgeText: {
+      flex: 1,
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+      fontWeight: '600',
+    },
+  }),
+)

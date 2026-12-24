@@ -1,19 +1,19 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
+import { BrandLogo } from '@/components/BrandLogo'
 import { TVButton } from '@/components/TVButton'
 import { useSession } from '@/context/SessionContext'
-import { colors, fontSize, radii, spacing } from '@/theme'
+import { fontSize, radii, spacing, themedStyles } from '@/theme'
 
 export default function WelcomeScreen() {
+  const styles = useStyles()
   const { startDemo } = useSession()
 
   return (
     <View style={styles.screen}>
       <View style={styles.glow} />
       <View style={styles.content}>
-        <Text style={styles.logo}>
-          <Text style={styles.logoAccent}>PAIZLEE</Text> STREAM
-        </Text>
+        <BrandLogo variant="lockup" size={180} />
         <Text style={styles.tagline}>Your media server, on the big screen.</Text>
 
         <View style={styles.actions}>
@@ -42,65 +42,59 @@ export default function WelcomeScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xxxl,
-  },
-  glow: {
-    position: 'absolute',
-    width: 520,
-    height: 520,
-    borderRadius: 260,
-    backgroundColor: colors.border,
-    opacity: 0.35,
-    top: -180,
-    right: -120,
-  },
-  content: {
-    alignItems: 'center',
-    maxWidth: 640,
-  },
-  logo: {
-    color: colors.text,
-    fontSize: fontSize.display,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-  logoAccent: {
-    color: colors.goldBright,
-  },
-  tagline: {
-    marginTop: spacing.sm,
-    color: colors.textMuted,
-    fontSize: fontSize.lg,
-  },
-  actions: {
-    marginTop: spacing.xxxl,
-    gap: spacing.lg,
-    alignItems: 'stretch',
-    minWidth: 460,
-  },
-  hint: {
-    marginTop: spacing.xl,
-    color: colors.textDim,
-    fontSize: fontSize.sm,
-    textAlign: 'center',
-    lineHeight: 20,
-    padding: spacing.md,
-    borderRadius: radii.md,
-  },
-  disclaimer: {
-    position: 'absolute',
-    bottom: spacing.xl,
-    left: spacing.xxxl,
-    right: spacing.xxxl,
-    color: colors.textMuted,
-    fontSize: fontSize.xs,
-    textAlign: 'center',
-    opacity: 0.8,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: spacing.xxxl,
+      paddingVertical: spacing.xl,
+    },
+    glow: {
+      position: 'absolute',
+      width: 520,
+      height: 520,
+      borderRadius: 260,
+      backgroundColor: colors.border,
+      opacity: 0.35,
+      top: -180,
+      right: -120,
+    },
+    content: {
+      alignItems: 'center',
+      maxWidth: 640,
+    },
+    tagline: {
+      marginTop: spacing.sm,
+      color: colors.textMuted,
+      fontSize: fontSize.lg,
+    },
+    actions: {
+      marginTop: spacing.xl,
+      gap: spacing.lg,
+      alignItems: 'stretch',
+      minWidth: 460,
+    },
+    hint: {
+      marginTop: spacing.md,
+      color: colors.textDim,
+      fontSize: fontSize.sm,
+      textAlign: 'center',
+      lineHeight: 20,
+      padding: spacing.md,
+      borderRadius: radii.md,
+    },
+    disclaimer: {
+      position: 'absolute',
+      bottom: spacing.xl,
+      left: spacing.xxxl,
+      right: spacing.xxxl,
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+      textAlign: 'center',
+      opacity: 0.8,
+    },
+  }),
+)

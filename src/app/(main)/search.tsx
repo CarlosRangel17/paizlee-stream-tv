@@ -10,7 +10,7 @@ import { isAbortError } from '@/config/plex'
 import { useMediaSource } from '@/context/SessionContext'
 import { catalogPills, type CatalogPill } from '@/lib/library'
 import { STORAGE_KEYS, readJson, writeJson } from '@/services/storage'
-import { colors, layout, spacing } from '@/theme'
+import { layout, spacing, themedStyles } from '@/theme'
 import type { Metadatum } from '@/types/plex'
 
 const DEBOUNCE_MS = 300
@@ -25,6 +25,7 @@ function paramOf(value: string | string[] | undefined): string {
 }
 
 export default function SearchScreen() {
+  const styles = useStyles()
   const source = useMediaSource()
   const params = useLocalSearchParams<{ q?: string | string[] }>()
   const incoming = paramOf(params.q)
@@ -141,16 +142,18 @@ export default function SearchScreen() {
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: layout.screenPadding,
-    marginBottom: spacing.sm,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    bar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingHorizontal: layout.screenPadding,
+      marginBottom: spacing.sm,
+    },
+  }),
+)

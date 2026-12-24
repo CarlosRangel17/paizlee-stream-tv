@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { ActivityIndicator, FlatList, StyleSheet, Text, View, type ListRenderItem } from 'react-native'
 import { PosterCard } from '@/components/PosterCard'
 import type { RowState } from '@/context/LibraryContext'
-import { colors, focus, fontSize, layout, radii, spacing } from '@/theme'
+import { focus, fontSize, layout, radii, spacing, themedStyles, useColors } from '@/theme'
 import type { Metadatum } from '@/types/plex'
 
 interface MediaRowProps {
@@ -22,6 +22,7 @@ const FOCUS_BLEED = Math.ceil(layout.posterHeight * (focus.scale - 1)) + focus.r
 const keyOf = (item: Metadatum) => item.ratingKey
 
 export function MediaRow({ title, row, onSelect, emptyMessage, showProgress, preferFirst }: MediaRowProps) {
+  const styles = useStyles()
   const renderItem = useCallback<ListRenderItem<Metadatum>>(
     ({ item, index }) => (
       <PosterCard
@@ -78,11 +79,13 @@ function Separator() {
 }
 
 function RowSkeleton() {
+  const styles = useStyles()
+  const colors = useColors()
   return (
     <View style={[styles.listContent, styles.skeletonRow]}>
       {Array.from({ length: 6 }, (_, i) => (
         <View key={i} style={styles.skeletonCard}>
-          {i === 0 ? <ActivityIndicator color={colors.goldBright} /> : null}
+          {i === 0 ? <ActivityIndicator color={colors.accent} /> : null}
         </View>
       ))}
     </View>
@@ -90,6 +93,7 @@ function RowSkeleton() {
 }
 
 function RowMessage({ message, tone }: { message: string; tone?: 'error' }) {
+  const styles = useStyles()
   return (
     <View style={[styles.message, tone === 'error' && styles.messageError]}>
       <Text style={styles.messageText}>{message}</Text>
@@ -97,53 +101,55 @@ function RowMessage({ message, tone }: { message: string; tone?: 'error' }) {
   )
 }
 
-const styles = StyleSheet.create({
-  section: {
-    marginBottom: spacing.lg,
-  },
-  title: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-    marginLeft: layout.screenPadding,
-    marginBottom: spacing.xs,
-  },
-  list: {
-    flexGrow: 0,
-  },
-  listContent: {
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: FOCUS_BLEED / 2 + spacing.xs,
-  },
-  skeletonRow: {
-    flexDirection: 'row',
-    gap: layout.posterGap,
-    alignItems: 'center',
-  },
-  skeletonCard: {
-    width: layout.posterWidth,
-    height: layout.posterHeight,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  message: {
-    marginHorizontal: layout.screenPadding,
-    marginVertical: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  messageError: {
-    borderColor: colors.danger,
-  },
-  messageText: {
-    color: colors.textMuted,
-    fontSize: fontSize.md,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    section: {
+      marginBottom: spacing.lg,
+    },
+    title: {
+      color: colors.text,
+      fontSize: fontSize.lg,
+      fontWeight: '700',
+      marginLeft: layout.screenPadding,
+      marginBottom: spacing.xs,
+    },
+    list: {
+      flexGrow: 0,
+    },
+    listContent: {
+      paddingHorizontal: layout.screenPadding,
+      paddingVertical: FOCUS_BLEED / 2 + spacing.xs,
+    },
+    skeletonRow: {
+      flexDirection: 'row',
+      gap: layout.posterGap,
+      alignItems: 'center',
+    },
+    skeletonCard: {
+      width: layout.posterWidth,
+      height: layout.posterHeight,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    message: {
+      marginHorizontal: layout.screenPadding,
+      marginVertical: spacing.md,
+      padding: spacing.lg,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    messageError: {
+      borderColor: colors.danger,
+    },
+    messageText: {
+      color: colors.textMuted,
+      fontSize: fontSize.md,
+    },
+  }),
+)

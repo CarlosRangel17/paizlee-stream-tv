@@ -6,7 +6,7 @@ import { TVButton } from '@/components/TVButton'
 import { isAbortError } from '@/config/plex'
 import { useSession } from '@/context/SessionContext'
 import { discoverServers, selectBestConnection } from '@/services/plexAuth'
-import { colors, fontSize, radii, spacing } from '@/theme'
+import { fontSize, radii, spacing, themedStyles, useColors } from '@/theme'
 import type { PlexResource } from '@/types/plex'
 
 type ServersState =
@@ -16,6 +16,8 @@ type ServersState =
   | { status: 'error'; message: string }
 
 export default function ServersScreen() {
+  const styles = useStyles()
+  const colors = useColors()
   const { userToken, selectServer, signOut } = useSession()
   const [state, setState] = useState<ServersState>({ status: 'discovering' })
   const [attempt, setAttempt] = useState(0)
@@ -76,18 +78,18 @@ export default function ServersScreen() {
       </Text>
 
       {state.status === 'discovering' ? (
-        <Status icon={<ActivityIndicator color={colors.goldBright} />} text="Finding servers on your account…" />
+        <Status icon={<ActivityIndicator color={colors.accent} />} text="Finding servers on your account…" />
       ) : state.status === 'error' ? (
         <Status icon={<Ionicons name="alert-circle" size={22} color={colors.danger} />} text={state.message} />
       ) : (
         <>
           {state.status === 'connecting' ? (
             <Status
-              icon={<ActivityIndicator color={colors.goldBright} />}
+              icon={<ActivityIndicator color={colors.accent} />}
               text={`Connecting to ${state.target.name} — testing local network first…`}
             />
           ) : state.notice ? (
-            <Status icon={<Ionicons name="warning" size={22} color={colors.gold} />} text={state.notice} />
+            <Status icon={<Ionicons name="warning" size={22} color={colors.accent} />} text={state.notice} />
           ) : null}
 
           {state.servers.length === 0 ? (
@@ -140,6 +142,8 @@ function ServerRow({
   hasTVPreferredFocus: boolean
   onPress: () => void
 }) {
+  const styles = useStyles()
+  const colors = useColors()
   const hasLocal = server.connections.some((c) => c.local && !c.relay)
   const hasRemote = server.connections.some((c) => !c.local && !c.relay)
   const routes = [hasLocal && 'LAN', hasRemote && 'Remote', server.connections.some((c) => c.relay) && 'Relay']
@@ -148,7 +152,7 @@ function ServerRow({
 
   return (
     <FocusableCard onPress={onPress} disabled={disabled} hasTVPreferredFocus={hasTVPreferredFocus} contentStyle={styles.row}>
-      <Ionicons name="server" size={28} color={colors.goldBright} />
+      <Ionicons name="server" size={28} color={colors.accent} />
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{server.name}</Text>
         <Text style={styles.rowMeta}>
@@ -157,12 +161,13 @@ function ServerRow({
           {routes ? ` · ${routes}` : ''}
         </Text>
       </View>
-      {busy ? <ActivityIndicator color={colors.goldBright} /> : <Ionicons name="chevron-forward" size={22} color={colors.textMuted} />}
+      {busy ? <ActivityIndicator color={colors.accent} /> : <Ionicons name="chevron-forward" size={22} color={colors.textMuted} />}
     </FocusableCard>
   )
 }
 
 function Status({ icon, text }: { icon: ReactNode; text: string }) {
+  const styles = useStyles()
   return (
     <View style={styles.status}>
       {icon}
@@ -171,80 +176,82 @@ function Status({ icon, text }: { icon: ReactNode; text: string }) {
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-    paddingHorizontal: 120,
-    paddingVertical: spacing.xxxl,
-  },
-  eyebrow: {
-    color: colors.goldBright,
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    letterSpacing: 2,
-  },
-  title: {
-    marginTop: spacing.sm,
-    color: colors.text,
-    fontSize: fontSize.xxl,
-    fontWeight: '800',
-  },
-  subtitle: {
-    marginTop: spacing.sm,
-    color: colors.textMuted,
-    fontSize: fontSize.md,
-    maxWidth: 620,
-  },
-  status: {
-    marginTop: spacing.xl,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-  },
-  statusText: {
-    flex: 1,
-    color: colors.textMuted,
-    fontSize: fontSize.md,
-  },
-  list: {
-    marginTop: spacing.lg,
-    flexGrow: 0,
-  },
-  listContent: {
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.lg,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.lg,
-    borderRadius: radii.md,
-  },
-  rowText: {
-    flex: 1,
-  },
-  rowTitle: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-  },
-  rowMeta: {
-    marginTop: 2,
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-  },
-  actions: {
-    marginTop: spacing.xl,
-    flexDirection: 'row',
-    gap: spacing.lg,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+      paddingHorizontal: 120,
+      paddingVertical: spacing.xxxl,
+    },
+    eyebrow: {
+      color: colors.accent,
+      fontSize: fontSize.xs,
+      fontWeight: '700',
+      letterSpacing: 2,
+    },
+    title: {
+      marginTop: spacing.sm,
+      color: colors.text,
+      fontSize: fontSize.xxl,
+      fontWeight: '800',
+    },
+    subtitle: {
+      marginTop: spacing.sm,
+      color: colors.textMuted,
+      fontSize: fontSize.md,
+      maxWidth: 620,
+    },
+    status: {
+      marginTop: spacing.xl,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      padding: spacing.lg,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    statusText: {
+      flex: 1,
+      color: colors.textMuted,
+      fontSize: fontSize.md,
+    },
+    list: {
+      marginTop: spacing.lg,
+      flexGrow: 0,
+    },
+    listContent: {
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.sm,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.lg,
+      paddingHorizontal: spacing.xl,
+      paddingVertical: spacing.lg,
+      borderRadius: radii.md,
+    },
+    rowText: {
+      flex: 1,
+    },
+    rowTitle: {
+      color: colors.text,
+      fontSize: fontSize.lg,
+      fontWeight: '700',
+    },
+    rowMeta: {
+      marginTop: 2,
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+    },
+    actions: {
+      marginTop: spacing.xl,
+      flexDirection: 'row',
+      gap: spacing.lg,
+    },
+  }),
+)

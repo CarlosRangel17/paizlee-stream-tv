@@ -3,32 +3,36 @@ import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { SessionProvider, useSession } from '@/context/SessionContext'
-import { colors } from '@/theme'
+import { ThemeProvider, useThemeControls } from '@/theme'
 
 void SplashScreen.preventAutoHideAsync()
 
 export default function RootLayout() {
   return (
-    <SessionProvider>
-      <StatusBar style="light" />
-      <RootNavigator />
-    </SessionProvider>
+    <ThemeProvider>
+      <SessionProvider>
+        <StatusBar style="light" />
+        <RootNavigator />
+      </SessionProvider>
+    </ThemeProvider>
   )
 }
 
 function RootNavigator() {
   const { status } = useSession()
+  const { theme, ready: themeReady } = useThemeControls()
 
   useEffect(() => {
-    if (status !== 'loading') void SplashScreen.hideAsync()
-  }, [status])
+    // Hold the splash until the saved theme is known, so the default never flashes first.
+    if (status !== 'loading' && themeReady) void SplashScreen.hideAsync()
+  }, [status, themeReady])
 
   return (
     <Stack
       screenOptions={{
         headerShown: false,
         animation: 'fade',
-        contentStyle: { backgroundColor: colors.canvas },
+        contentStyle: { backgroundColor: theme.colors.canvas },
       }}
     >
       <Stack.Protected guard={status === 'ready'}>

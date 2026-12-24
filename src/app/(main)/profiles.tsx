@@ -1,23 +1,30 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Modal, ScrollView, StyleSheet, Text, TextInput, TVFocusGuideView, View } from 'react-native'
+import { Modal, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { BrandLogo } from '@/components/BrandLogo'
 import { FocusableCard } from '@/components/FocusableCard'
 import { ScreenHeader } from '@/components/ScreenHeader'
 import { TVButton } from '@/components/TVButton'
+import { TVFocusGuide } from '@/components/TVFocusGuide'
 import { useSession } from '@/context/SessionContext'
 import { PROFILE_COLORS } from '@/services/profiles'
-import { colors, fontSize, layout, radii, spacing } from '@/theme'
+import { THEME_LIST, fontSize, layout, radii, spacing, themedStyles, useColors, useThemeControls } from '@/theme'
 
 export default function ProfilesScreen() {
+  const styles = useStyles()
+  const colors = useColors()
   const { session, server, profiles, activeProfile, setActiveProfile, addProfile, switchServer, signOut } = useSession()
   const isDemo = session?.mode === 'demo'
   const [adding, setAdding] = useState(false)
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <ScreenHeader eyebrow="Who's watching?" title="Profiles & Admin" />
+      <View style={styles.headerRow}>
+        <ScreenHeader eyebrow="Who's watching?" title="Profiles & Admin" />
+        <BrandLogo variant="lockup" size={104} style={styles.headerLogo} />
+      </View>
 
-      <TVFocusGuideView autoFocus style={styles.profileRow}>
+      <TVFocusGuide autoFocus style={styles.profileRow}>
         {profiles.map((profile, index) => {
           const active = profile.id === activeProfile.id
           return (
@@ -56,12 +63,16 @@ export default function ProfilesScreen() {
         >
           <View style={styles.profileInner}>
             <View style={styles.addAvatar}>
-              <Ionicons name="add" size={42} color={colors.goldBright} />
+              <Ionicons name="add" size={42} color={colors.accent} />
             </View>
             <Text style={styles.profileName}>Add Profile</Text>
           </View>
         </FocusableCard>
-      </TVFocusGuideView>
+      </TVFocusGuide>
+
+      <Panel title="Theme">
+        <ThemeSwitcher />
+      </Panel>
 
       <Panel title="Admin">
         <Field label="Mode" value={isDemo ? 'Demo Mode (built-in library)' : 'Your media server'} />
@@ -109,6 +120,8 @@ function AddProfileModal({
   onCancel: () => void
   onCreate: (name: string, color: string) => Promise<void>
 }) {
+  const styles = useStyles()
+  const colors = useColors()
   const inputRef = useRef<TextInput>(null)
   const [name, setName] = useState('')
   const [color, setColor] = useState<string>(PROFILE_COLORS[0])
@@ -129,7 +142,7 @@ function AddProfileModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <View style={styles.modalScrim}>
-        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.modalCard}>
+        <TVFocusGuide autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={styles.modalCard}>
           <Text style={styles.modalTitle}>Add Profile</Text>
           <FocusableCard
             onPress={startEditing}
@@ -182,13 +195,47 @@ function AddProfileModal({
             />
             <TVButton label="Cancel" icon="close" onPress={close} />
           </View>
-        </TVFocusGuideView>
+        </TVFocusGuide>
       </View>
     </Modal>
   )
 }
 
+function ThemeSwitcher() {
+  const styles = useStyles()
+  const colors = useColors()
+  const { theme: activeTheme, setTheme } = useThemeControls()
+
+  return (
+    <TVFocusGuide autoFocus style={styles.themeRow}>
+      {THEME_LIST.map((theme) => {
+        const selected = theme.id === activeTheme.id
+        return (
+          <FocusableCard
+            key={theme.id}
+            onPress={() => setTheme(theme.id)}
+            accessibilityLabel={`${theme.name} theme${selected ? ', selected' : ''}`}
+            radius={radii.md}
+            style={styles.themeCard}
+            contentStyle={[styles.themeSurface, selected && styles.themeSelected]}
+          >
+            <View style={styles.swatchRow}>
+              {[theme.colors.canvas, theme.colors.surface, theme.colors.accent, theme.colors.secondary].map((color) => (
+                <View key={color} style={[styles.themeSwatch, { backgroundColor: color }]} />
+              ))}
+              {selected ? <Ionicons name="checkmark-circle" size={20} color={colors.accent} style={styles.themeCheck} /> : null}
+            </View>
+            <Text style={styles.themeName}>{theme.name}</Text>
+            <Text style={styles.themeDescription}>{theme.description}</Text>
+          </FocusableCard>
+        )
+      })}
+    </TVFocusGuide>
+  )
+}
+
 function Panel({ title, children }: { title: string; children: ReactNode }) {
+  const styles = useStyles()
   return (
     <View style={styles.panel}>
       <Text style={styles.panelTitle}>{title}</Text>
@@ -198,6 +245,7 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Field({ label, value }: { label: string; value: string }) {
+  const styles = useStyles()
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -208,175 +256,228 @@ function Field({ label, value }: { label: string; value: string }) {
   )
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-  },
-  content: {
-    paddingBottom: spacing.xxxl,
-  },
-  profileRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xl,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: spacing.lg,
-  },
-  profileCard: {
-    width: 148,
-  },
-  profileSurface: {
-    backgroundColor: colors.card,
-    paddingVertical: spacing.lg,
-  },
-  profileInner: {
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  avatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarActive: {
-    borderWidth: 3,
-    borderColor: colors.goldBright,
-  },
-  avatarLetter: {
-    color: colors.canvas,
-    fontSize: 40,
-    fontWeight: '800',
-  },
-  check: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.goldBright,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addAvatar: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.goldBright,
-  },
-  profileName: {
-    color: colors.textMuted,
-    fontSize: fontSize.md,
-    fontWeight: '700',
-  },
-  profileNameActive: {
-    color: colors.text,
-  },
-  panel: {
-    marginHorizontal: layout.screenPadding,
-    marginTop: spacing.lg,
-    padding: spacing.xl,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    gap: spacing.sm,
-  },
-  panelTitle: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontWeight: '700',
-    marginBottom: spacing.xs,
-  },
-  field: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-  },
-  fieldLabel: {
-    width: 90,
-    color: colors.textDim,
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-  },
-  fieldValue: {
-    flex: 1,
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-  },
-  actions: {
-    marginTop: spacing.md,
-    flexDirection: 'row',
-    gap: spacing.lg,
-  },
-  disclaimer: {
-    marginTop: spacing.xl,
-    marginHorizontal: layout.screenPadding,
-    color: colors.textDim,
-    fontSize: fontSize.xs,
-  },
-  modalScrim: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCard: {
-    width: 520,
-    padding: spacing.xxl,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    gap: spacing.lg,
-  },
-  modalTitle: {
-    color: colors.text,
-    fontSize: fontSize.xl,
-    fontWeight: '800',
-  },
-  nameSurface: {
-    backgroundColor: colors.cardRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    minHeight: 52,
-    justifyContent: 'center',
-  },
-  nameInput: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    paddingVertical: spacing.sm,
-  },
-  colorLabel: {
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  colorRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  swatch: {
-    width: 36,
-    height: 36,
-  },
-  swatchSelected: {
-    borderWidth: 3,
-    borderColor: colors.text,
-  },
-  swatchInner: {
-    width: 36,
-    height: 36,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-  },
-})
+const useStyles = themedStyles((colors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    content: {
+      paddingBottom: spacing.xxxl,
+    },
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'flex-end',
+    },
+    headerLogo: {
+      marginRight: layout.screenPadding,
+      marginTop: spacing.md,
+    },
+    themeRow: {
+      flexDirection: 'row',
+      gap: spacing.lg,
+    },
+    themeCard: {
+      flex: 1,
+    },
+    themeSurface: {
+      backgroundColor: colors.surfaceRaised,
+      padding: spacing.md,
+      gap: spacing.xs,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    themeSelected: {
+      borderColor: colors.accent,
+    },
+    swatchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginBottom: spacing.xs,
+    },
+    themeSwatch: {
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: colors.textDim,
+    },
+    themeCheck: {
+      marginLeft: 'auto',
+    },
+    themeName: {
+      color: colors.text,
+      fontSize: fontSize.md,
+      fontWeight: '700',
+    },
+    themeDescription: {
+      color: colors.textMuted,
+      fontSize: fontSize.xs,
+    },
+    profileRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.xl,
+      paddingHorizontal: layout.screenPadding,
+      paddingVertical: spacing.lg,
+    },
+    profileCard: {
+      width: 148,
+    },
+    profileSurface: {
+      backgroundColor: colors.surface,
+      paddingVertical: spacing.lg,
+    },
+    profileInner: {
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    avatar: {
+      width: 96,
+      height: 96,
+      borderRadius: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarActive: {
+      borderWidth: 3,
+      borderColor: colors.accent,
+    },
+    avatarLetter: {
+      color: colors.canvas,
+      fontSize: 40,
+      fontWeight: '800',
+    },
+    check: {
+      position: 'absolute',
+      right: -2,
+      bottom: -2,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: colors.accent,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    addAvatar: {
+      width: 96,
+      height: 96,
+      borderRadius: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderStyle: 'dashed',
+      borderColor: colors.accent,
+    },
+    profileName: {
+      color: colors.textMuted,
+      fontSize: fontSize.md,
+      fontWeight: '700',
+    },
+    profileNameActive: {
+      color: colors.text,
+    },
+    panel: {
+      marginHorizontal: layout.screenPadding,
+      marginTop: spacing.lg,
+      padding: spacing.xl,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      gap: spacing.sm,
+    },
+    panelTitle: {
+      color: colors.text,
+      fontSize: fontSize.lg,
+      fontWeight: '700',
+      marginBottom: spacing.xs,
+    },
+    field: {
+      flexDirection: 'row',
+      gap: spacing.lg,
+    },
+    fieldLabel: {
+      width: 90,
+      color: colors.textDim,
+      fontSize: fontSize.sm,
+      fontWeight: '600',
+    },
+    fieldValue: {
+      flex: 1,
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+    },
+    actions: {
+      marginTop: spacing.md,
+      flexDirection: 'row',
+      gap: spacing.lg,
+    },
+    disclaimer: {
+      marginTop: spacing.xl,
+      marginHorizontal: layout.screenPadding,
+      color: colors.textDim,
+      fontSize: fontSize.xs,
+    },
+    modalScrim: {
+      flex: 1,
+      backgroundColor: colors.overlay,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalCard: {
+      width: 520,
+      padding: spacing.xxl,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      gap: spacing.lg,
+    },
+    modalTitle: {
+      color: colors.text,
+      fontSize: fontSize.xl,
+      fontWeight: '800',
+    },
+    nameSurface: {
+      backgroundColor: colors.surfaceRaised,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: spacing.lg,
+      minHeight: 52,
+      justifyContent: 'center',
+    },
+    nameInput: {
+      color: colors.text,
+      fontSize: fontSize.lg,
+      paddingVertical: spacing.sm,
+    },
+    colorLabel: {
+      color: colors.textMuted,
+      fontSize: fontSize.sm,
+      fontWeight: '700',
+    },
+    colorRow: {
+      flexDirection: 'row',
+      gap: spacing.md,
+    },
+    swatch: {
+      width: 36,
+      height: 36,
+    },
+    swatchSelected: {
+      borderWidth: 3,
+      borderColor: colors.text,
+    },
+    swatchInner: {
+      width: 36,
+      height: 36,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      gap: spacing.lg,
+    },
+  }),
+)
