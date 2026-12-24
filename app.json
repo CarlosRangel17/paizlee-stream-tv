@@ -27,6 +27,7 @@
           }
         }
       ],
+      "./plugins/withLeanbackActivityBanner",
       "expo-router",
       "expo-image",
       [
